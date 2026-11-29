@@ -1410,8 +1410,11 @@ export async function createMissionApi(input: CreateMissionInput): Promise<Missi
         battery_charge_pct: leg.battery_charge_pct,
         battery_energy_wh: leg.battery_energy_wh,
         energy_wh: leg.energy_wh,
-        battery_consumption_pct: leg.battery_consumption_pct,
-        remaining_battery_pct: leg.remaining_battery_pct,
+        // BE requires integer percentages; round conservatively only at the request boundary.
+        battery_consumption_pct: leg.battery_consumption_pct === undefined
+          ? undefined : Math.ceil(leg.battery_consumption_pct),
+        remaining_battery_pct: leg.remaining_battery_pct === undefined
+          ? undefined : Math.floor(leg.remaining_battery_pct),
       })),
       distance_km: input.distanceKm,
       predicted_energy_wh: input.predictedEnergyWh,
