@@ -64,9 +64,9 @@ export async function getPostAnalyzeBundleCandidatesApi(
     body: JSON.stringify({ orderId: input.orderId, droneId: input.droneId, routeId: input.routeId }),
   });
   const root = unwrap(response);
-  const rows = Array.isArray(response) ? response : root.candidate_orders ?? root.candidateOrders ?? root.candidates ?? root.data;
+  const rows = Array.isArray(response) ? response : root.available_bundle_candidates ?? root.availableBundleCandidates ?? root.candidate_orders ?? root.candidateOrders ?? root.candidates ?? root.data;
   if (!Array.isArray(rows)) {
-    throw new OperatorApiError('The post-analyze consolidation API did not return candidate_orders.', 502, response);
+    throw new OperatorApiError('The post-analyze consolidation API did not return available_bundle_candidates or a supported candidate list.', 502, response);
   }
 
   const seen = new Set<string>();
