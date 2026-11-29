@@ -1264,6 +1264,7 @@ export function CreateMissionPage() {
                       <strong>{selectedDrone.id}</strong>
                       <button type="button" className="mission-ai-plan-change" onClick={openResourceEditor}>Change drone</button>
                     </div>
+                    <span>Max payload: {Number.isFinite(selectedDrone.maxPayloadKg) ? `${selectedDrone.maxPayloadKg.toFixed(1)} kg` : '—'}</span>
                   </div>
                   <div className="mission-ai-plan-tile">
                     <small>{pendingAiBatteryRef.current ? 'Recommended battery' : 'Selected battery'}</small>
@@ -1271,6 +1272,7 @@ export function CreateMissionPage() {
                       <strong>{selectedBatteryId}</strong>
                       <button type="button" className="mission-ai-plan-change" onClick={openResourceEditor}>Change battery</button>
                     </div>
+                    <span>Charge: {selectedBattery && Number.isFinite(selectedBattery.chargeLevelPct) ? `${selectedBattery.chargeLevelPct}%` : '—'}</span>
                   </div>
                 </div>
                 {!resourceEditorOpen && activeResourceReasonFields}
