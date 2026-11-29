@@ -58,6 +58,23 @@ export async function getOrderDetail(id:string):Promise<RecordData>{
     const payload=record(await adminRequest<unknown>(`/operator/orders/${encodeURIComponent(id)}`));const r=record(payload.data??payload.order??payload);
     if(text(r,'id','order_id')!==id)throw new Error('Order identifier does not match.');return r;
 }
+/** The new package history endpoint contains receiver and order milestones. */
+export async function getPackageHistoryRecord(id:string):Promise<RecordData>{
+    const match=(r:RecordData)=>text(r,'order_id','id')===id;
+    const result=await readAdminHistory('/admin/orders/package-history',['orders','package_history'],r=>text(r,'order_id','id'),{},100,match);
+    return result.items.find(match)??{};
+}
+export function orderMilestones(r:RecordData,events:HistoryEvent[]){
+    const milestones=record(r.milestones);
+    const at=(stage:string,hub:string)=>events.filter(e=>canonical(text(e.details,'stage'))===stage&&(!hub||e.hub===hub)&&e.at).map(e=>e.at).sort((a,b)=>Date.parse(a)-Date.parse(b))[0]||'';
+    const origin=text(r,'origin_hub_id')||text(record(r.origin_hub),'id'),destination=text(r,'destination_hub_id')||text(record(r.destination_hub),'id');
+    const first=(...times:string[])=>times.map(validTime).find(Boolean)||'';
+    return {
+        received:first(text(milestones,'received_at_origin'),text(record(r.originPackage),'received_at'),text(r,'origin_received_at'),at('PACKAGE_RECEIVED_AT_ORIGIN_HUB',origin)),
+        destination:first(text(milestones,'unloaded_from_drone'),text(r,'destination_received_at'),text(r,'arrival_confirmed_at'),destination?at('PACKAGE_UNLOADED_FROM_DRONE',destination):''),
+        pickup:first(text(milestones,'customer_pickup'),text(r,'picked_up_at','customer_pickup_at','collected_at','recipient_collected_at'),at('CUSTOMER_PICKUP_CONFIRMED',destination)),
+    };
+}
 export function orderMissionIds(r:RecordData,events:HistoryEvent[],hint:string):string[]{
     const embedded=Array.isArray(r.missions)?r.missions.map(v=>typeof v==='string'?v:text(record(v),'mission_id','id')):[];
     const ids=Array.isArray(r.mission_ids)?r.mission_ids.filter((v):v is string=>typeof v==='string'):[];
