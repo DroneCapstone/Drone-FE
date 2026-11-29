@@ -4,7 +4,7 @@ import { Link, useParams, useLocation } from 'react-router-dom';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { fetchFlightTelemetry, gpsDistanceKm, hasReplayableTelemetry, type HistoricalTelemetry } from '../../api/adminHistoryTelemetry';
+import { fetchFlightTelemetry, hasReplayableTelemetry, type HistoricalTelemetry } from '../../api/adminHistoryTelemetry';
 import { getMission, getCheckpoints, isHistory } from '../../api/adminHistoryApi';
 import { droneUses } from '../../api/adminOperationsHistoryData';
 import type { HubCheckpoint } from '../../../operator/api/missionApi';
@@ -279,8 +279,9 @@ export function AdminFlightReplayPage() {
     const firstMs = points.length ? millis(points[0]) : 0;
     const duration = points.length > 1 ? Math.max(0, millis(points[points.length - 1]) - firstMs) : 0;
     const selected = useMemo(() => positionAt(points, firstMs + elapsed), [points, elapsed, firstMs]);
-    const gapCount = useMemo(() => points.slice(1).filter((p, i) => millis(p) - millis(points[i]) > 30000).length, [points]);
-    const distance = useMemo(() => gpsDistanceKm(points), [points]);
+    // Hidden UI metrics (restore gpsDistanceKm import if re-enabling distance).
+    // const gapCount = useMemo(() => points.slice(1).filter((p, i) => millis(p) - millis(points[i]) > 30000).length, [points]);
+    // const distance = useMemo(() => gpsDistanceKm(points), [points]);
     const cursor = useRef(elapsed), frameTime = useRef<number | null>(null);
     useEffect(() => { cursor.current = elapsed; }, [elapsed]);
     useEffect(() => { setElapsed(0); cursor.current = 0; setPlaying(false); setFollow(false); }, [missionId, telemetry.data]);
@@ -303,8 +304,11 @@ export function AdminFlightReplayPage() {
       <div className="fh-player"><div className="fh-player-buttons"><button type="button" className="fh-button" onClick={() => { if (elapsed >= duration)
                 seek(0); setPlaying(v => !v); }}>{playing ? 'Ⅱ Pause' : '▶ Play'}</button><button type="button" className="fh-button" onClick={() => { seek(0); setPlaying(false); }}>↺ Reset</button><button type="button" className={`fh-button ${follow ? 'fh-button-active' : ''}`} onClick={() => setFollow(v => !v)}>{follow ? '✓ Following' : 'Follow drone'}</button></div>
       <div className="fh-player-timeline"><span>{clock(firstMs + elapsed)}</span><input type="range" aria-label="Flight playback timeline" min={0} max={Math.max(1, duration)} step={100} value={elapsed} onChange={e => seek(Number(e.target.value))}/><span>{clock(firstMs + duration)}</span></div><div className="fh-speed-control"><span>Speed</span><DropdownSelect value={String(speed)} options={[1, 2, 4, 8, 16, 32].map(v => ({ value: String(v), label: `${v}×` }))} onChange={v => setSpeed(Number(v))} ariaLabel="Flight replay speed" className="w-[80px] !h-8 !text-xs"/></div></div>
-      {gapCount > 0 && <div className="fh-warning" role="status">{gapCount} telemetry gap{gapCount > 1 ? 's' : ''} detected (over 30 seconds). Missing GPS intervals are not interpolated.</div>}
-      <div className="fh-replay-metrics"><div><small>Recorded points</small><strong>{points.length}</strong></div><div><small>GPS distance</small><strong>{distance.toFixed(2)} km</strong></div><div><small>Speed</small><strong>{format(selected?.row.speedKmh, ' km/h')}</strong></div><div><small>Altitude</small><strong>{format(selected?.row.altitudeM, ' m')}</strong></div><div><small>Battery</small><strong>{selected?.row.batteryPct != null ? format(selected.row.batteryPct, '%') : format(selected?.row.batteryVoltage, ' V')}</strong></div><div><small>Energy</small><strong>{format(selected?.row.energyConsumedWh, ' Wh')}</strong></div></div>
+      {/* {gapCount > 0 && <div className="fh-warning" role="status">{gapCount} telemetry gap{gapCount > 1 ? 's' : ''} detected (over 30 seconds). Missing GPS intervals are not interpolated.</div>} */}
+      <div className="fh-replay-metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))' }}>
+        {/* <div><small>Recorded points</small><strong>{points.length}</strong></div> */}
+        {/* <div><small>GPS distance</small><strong>{distance.toFixed(2)} km</strong></div> */}
+        <div><small>Speed</small><strong>{format(selected?.row.speedKmh, ' km/h')}</strong></div><div><small>Altitude</small><strong>{format(selected?.row.altitudeM, ' m')}</strong></div><div><small>Battery</small><strong>{selected?.row.batteryPct != null ? format(selected.row.batteryPct, '%') : format(selected?.row.batteryVoltage, ' V')}</strong></div><div><small>Energy</small><strong>{format(selected?.row.energyConsumedWh, ' Wh')}</strong></div></div>
       <div className="ah-replay-events"><h2>Battery history</h2><div className="ah-current-battery">Recorded battery: {batteryId ? <Link className="ah-id" to={`/admin/network/batteries/${encodeURIComponent(batteryId)}`}>{batteryId}</Link> : '—'}</div><LoadState {...swaps} label="Loading battery history…"/><Partial partial={swaps.data?.partial}/>{swaps.data && (swapEvents.length ? swapEvents.map(s => { const at = Date.parse(s.at), inWindow = Number.isFinite(at) && at >= firstMs && at <= firstMs + duration; return <div className="ah-event" key={`${s.leg}:${s.at}:${s.battery}`}><span>{dateText(s.at)}</span><div><strong>{s.fromName||name(s.from)}</strong><small>{s.action} · {s.battery} · {pct(s.startPct)}</small></div>{inWindow ? <button className="fh-button" onClick={() => { setPlaying(false); seek(at - firstMs); }}>Go to</button> : <span className="ah-muted">Outside recording</span>}</div>; }) : <p className="ah-muted">No recorded battery history found.</p>)}<LoadState {...checkpoints} label="Loading checkpoints…"/></div>
     </>)}</>}
   </div></div></HistoryShell>;
