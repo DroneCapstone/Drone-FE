@@ -1,4 +1,5 @@
 import { HistoryDetailsButton, TechnicianHistoryDetails } from "../components/TechnicianHistoryDetails";
+import { BundleBadge, BundleOrderList } from "../components/TechnicianBundleInfo";
 import { ProofActionDialog } from "../components/TechnicianProofImage";
 import { TechnicianLoadingState } from "../components/TechnicianLoadingState";
 import {
@@ -541,7 +542,7 @@ function canConfirmLandedMission(mission: TransitMission): boolean {
 const transitTableGrid =
 
   // Balanced columns; battery IDs and handling notes have room to wrap naturally.
-  "lg:grid-cols-[minmax(185px,1.12fr)_minmax(175px,1.05fr)_minmax(170px,1fr)_minmax(170px,1fr)_minmax(260px,1.58fr)_minmax(175px,1.03fr)] lg:items-center lg:gap-5";
+  "lg:grid-cols-[minmax(160px,1.12fr)_minmax(150px,1.05fr)_minmax(125px,1fr)_minmax(135px,1fr)_minmax(190px,1.58fr)_minmax(190px,1.05fr)] lg:items-center lg:gap-4";
 
 
 
@@ -794,11 +795,12 @@ export function TransitMissionsPage() {
   const [swappingKey, setSwappingKey] = useState<string | null>(null);
 
   const [dispatchingKey, setDispatchingKey] = useState<string | null>(null);
-  type ProofAction = "arrival" | "ready" | "dispatch";
+  type ProofAction = "arrival" | "dispatch";
   const proofIdentity = (mission: TransitMission, action: ProofAction) => JSON.stringify([
     mission.id, mission.backendMissionId, arrivalConfirmationKey(mission),
     mission.droneCurrentHubId, mission.currentDroneId,
-    action === "ready" ? operatorAssignedBatteryId(mission) : mission.batteryId,
+    mission.batteryId,
+    mission.isBundled, mission.bundledOrderIds, mission.totalOrdersCount,
     action === "arrival" ? (isFinalHubPendingArrival(mission) ? "FINAL" : getTransitConfirmKind(mission)) : null,
   ]);
   const [proofTarget, setProofTarget] = useState<{ id: string; key: string; action: ProofAction } | null>(null);
@@ -965,6 +967,9 @@ export function TransitMissionsPage() {
   // second confirmation button, or synthetic success in the frontend.
 
   const confirmingArrivalIds = useRef<Set<string>>(new Set());
+  const [pendingArrivalIds, setPendingArrivalIds] = useState<Set<string>>(() => new Set());
+  const isArrivalPending = (mission: TransitMission): boolean =>
+    Boolean(mission.backendMissionId && pendingArrivalIds.has(mission.backendMissionId));
 
 
 
@@ -1004,13 +1009,14 @@ export function TransitMissionsPage() {
 
     }
 
-    if (confirmingArrivalIds.current.has(missionKey) || confirmArrivalMutation.isPending) return;
+    if (confirmingArrivalIds.current.has(missionKey)) return;
 
 
 
     const relay = confirmRoute === "RELAY";
 
     confirmingArrivalIds.current.add(missionKey);
+    setPendingArrivalIds(current => new Set(current).add(missionKey));
 
     try {
 
@@ -1035,7 +1041,7 @@ export function TransitMissionsPage() {
 
       });
 
-      setSelectedMissionId(null);
+      setSelectedMissionId(current => current === mission.id ? null : current);
 
       setConfirmedArrivalIds((ids) => ids.includes(confirmationKey) ? ids : [...ids, confirmationKey]);
       // Persist immediately, BEFORE React Query refetch can change the active leg.
@@ -1085,6 +1091,11 @@ export function TransitMissionsPage() {
     } finally {
 
       confirmingArrivalIds.current.delete(missionKey);
+      setPendingArrivalIds(current => {
+        const next = new Set(current);
+        next.delete(missionKey);
+        return next;
+      });
 
     }
 
@@ -1096,7 +1107,7 @@ export function TransitMissionsPage() {
    * Clicking Ready calls the existing swap-battery endpoint. Only a successful
    * Backend response is evidence of the Ready transition; no synthetic state.
    */
-  const markRelayReady = async (mission: TransitMission, proofImageUrl: string) => {
+  const markRelayReady = async (mission: TransitMission) => {
     const key = arrivalKey(mission);
     if (!mission.backendMissionId || !isContinuationMission(mission) ||
         mission.status !== "At Hub" || !arrivalConfirmedFor(mission) ||
@@ -1112,18 +1123,13 @@ export function TransitMissionsPage() {
       pushActionMessage("The next-leg battery matches the current installed battery. Verify Operator's assignment before proceeding.");
       return;
     }
-    if (mission.assignedReplacementBatteryPct !== undefined &&
-        mission.assignedReplacementBatteryPct < mission.requiredDepartureBatteryPct) {
-      pushActionMessage("The Operator-assigned battery does not meet the minimum departure charge. Ask Operator to review the assignment.");
-      return;
-    }
+    // Operator assigns the battery; Backend validates the actual swap.
 
     setSwappingKey(key);
     try {
       await batterySwapMutation.mutateAsync({
         missionId: mission.backendMissionId,
         newBatteryId: assignedBatteryId,
-        proofImageUrl,
       });
       // Store receipts only after BE confirms the swap, to prevent duplicate
       // inventory operations when /incoming has not refreshed yet.
@@ -1394,7 +1400,7 @@ export function TransitMissionsPage() {
 
         <div className="lg:overflow-x-auto">
 
-          <div className="lg:min-w-[1320px]">
+          <div className="lg:min-w-[1080px]">
 
         <div className={`
 
@@ -1488,15 +1494,9 @@ export function TransitMissionsPage() {
 
               const arrivalConfirmed = arrivalConfirmedFor(mission);
 
-              // React Query reports one in-flight mutation; only that mission's
-
-              // button should say "Confirming..." (others remain "Confirm").
-
-              const isConfirmingThisMission =
-
-                confirmArrivalMutation.isPending &&
-
-                confirmArrivalMutation.variables?.missionId === mission.backendMissionId;
+              // Only the mission being confirmed is disabled. Independent missions
+              // keep their own loading state, including overlapping requests.
+              const isConfirmingThisMission = isArrivalPending(mission);
 
 
 
@@ -1523,6 +1523,7 @@ export function TransitMissionsPage() {
                         {getMissionDisplayId(mission.missionId)}
 
                       </p>
+                      <BundleBadge bundle={mission} />
 
                     </div>
 
@@ -1661,7 +1662,7 @@ export function TransitMissionsPage() {
 
                     {/* ACTIONS */}
 
-                    <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 lg:justify-end">
+                    <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 lg:flex-col lg:items-end">
 
                       {!isContinuationMission(mission) &&
                         (isFinalHubPendingArrival(mission) || canConfirmLandedMission(mission) || mission.status === "Incoming") &&
@@ -1683,7 +1684,7 @@ export function TransitMissionsPage() {
 
                               null ||
 
-                            confirmArrivalMutation.isPending
+                            isConfirmingThisMission
 
                           }
 
@@ -1699,7 +1700,7 @@ export function TransitMissionsPage() {
 
                           }
 
-                          className="h-9 shrink-0 rounded-md bg-orange-500 px-3 text-[13px] font-medium text-black hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="h-9 shrink-0 rounded-md bg-orange-500 px-3 lg:w-full text-[13px] font-medium text-black hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
 
                         >
 
@@ -1732,14 +1733,14 @@ export function TransitMissionsPage() {
                       {/* Relay steps: Confirm arrival → physically replace assigned battery → Ready → Dispatch. */}
                       {isContinuationMission(mission) &&
                         (mission.status === "Incoming" || mission.status === "At Hub" || mission.status === "Ready") && (
-                        <div className="flex min-w-0 flex-col items-start gap-2 lg:items-end">
+                        <div className="flex min-w-0 flex-col items-start gap-2 lg:w-full lg:items-end">
                           {!arrivalConfirmed && mission.status !== "Ready" ? (
                             <Button
                               type="button"
                               onClick={() => openProof(mission, "arrival")}
-                              disabled={!mission.backendMissionId || !canConfirmLandedMission(mission) || confirmArrivalMutation.isPending}
+                              disabled={!mission.backendMissionId || !canConfirmLandedMission(mission) || isConfirmingThisMission}
                               title="Confirm only after the drone has physically landed at this relay hub"
-                              className="h-9 min-w-[142px] rounded-md bg-orange-500 px-3 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:opacity-50"
+                              className="h-9 min-w-[142px] rounded-md lg:w-full bg-orange-500 px-3 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:opacity-50"
                             >
                               <Check size={14} />
                               {isConfirmingThisMission ? "Confirming..." : "Confirm arrival"}
@@ -1753,7 +1754,7 @@ export function TransitMissionsPage() {
                                 dispatchedRelayMissionIds.includes(arrivalKey(mission)) ||
                                 !arrivalConfirmed}
                               title="Dispatch next leg after confirming Ready"
-                              className="h-9 min-w-[142px] rounded-md bg-orange-500 px-3 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:opacity-50"
+                              className="h-9 min-w-[142px] rounded-md lg:w-full bg-orange-500 px-3 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:opacity-50"
                             >
                               <ArrowRight size={14} />
                               {dispatchedRelayMissionIds.includes(arrivalKey(mission)) ? "Dispatched · syncing"
@@ -1770,7 +1771,7 @@ export function TransitMissionsPage() {
 
                           onClick={() => navigate("/technician/maintenance/alerts")}
 
-                          className="h-9 shrink-0 text-[12px] text-orange-500"
+                          className="h-9 shrink-0 text-[12px] text-orange-500 lg:w-full"
 
                           title="Review incident and maintenance alerts; do not dispatch an unsafe drone">
 
@@ -1790,7 +1791,7 @@ export function TransitMissionsPage() {
 
                             onClick={() => navigate("/technician/maintenance/alerts")}
 
-                            className="h-9 shrink-0 rounded-md bg-orange-500 px-3 text-[13px] font-medium text-black hover:bg-orange-600">
+                            className="h-9 shrink-0 rounded-md bg-orange-500 px-3 lg:w-full text-[13px] font-medium text-black hover:bg-orange-600 lg:h-auto lg:min-h-9 lg:whitespace-normal">
 
                             <ShieldCheck size={14} /> Open maintenance alerts
 
@@ -1814,7 +1815,7 @@ export function TransitMissionsPage() {
 
                         }
 
-                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-[var(--tech-border)] px-3 text-[13px] font-medium text-[var(--tech-text-secondary)] transition-colors hover:border-orange-500/50 hover:text-orange-500"
+                        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 lg:w-full rounded-md border border-[var(--tech-border)] px-3 text-[13px] font-medium text-[var(--tech-text-secondary)] transition-colors hover:border-orange-500/50 hover:text-orange-500"
 
                       >
 
@@ -1846,11 +1847,9 @@ export function TransitMissionsPage() {
                       </div>
                       <Button
                         type="button"
-                        onClick={() => openProof(mission, "ready")}
+                        onClick={() => void markRelayReady(mission)}
                         disabled={!mission.backendMissionId || !operatorAssignedBatteryId(mission) ||
                           operatorAssignedBatteryId(mission).toUpperCase() === mission.batteryId?.trim().toUpperCase() ||
-                          (mission.assignedReplacementBatteryPct !== undefined &&
-                            mission.assignedReplacementBatteryPct < mission.requiredDepartureBatteryPct) ||
                           swappingKey !== null || batterySwapMutation.isPending}
                         title="Confirm the Operator-assigned battery is physically installed before marking Ready"
                         className="h-9 min-w-[118px] shrink-0 rounded-md bg-orange-500 px-4 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
@@ -2169,10 +2168,9 @@ export function TransitMissionsPage() {
       {historyOpen && historyDetail && <TechnicianHistoryDetails key={historyDetail.id} title="Transit mission details" record={historyDetail} onClose={() => setHistoryDetailId(null)} note="Proof images for this history record." fields={[
         { label: "Mission ID", value: getMissionDisplayId(historyDetail.missionId) }, { label: "Order ID", value: historyDetail.orderId },
         { label: "Drone ID", value: historyDetail.droneId }, { label: "Battery ID", value: historyDetail.batteryId },
-        { label: "Leg ID", value: historyDetail.legId }, { label: "Origin hub", value: historyDetail.origin },
-        { label: "Current hub", value: historyDetail.hub }, { label: "Destination hub", value: historyDetail.destination },
+        { label: "Origin hub", value: historyDetail.origin },
+        { label: "Destination hub", value: historyDetail.destination },
         { label: "Arrival type", value: getHistoryReasonLabel(historyDetail.purpose) },
-        { label: "Drone departed", value: formatHistoryTimestamp(historyDetail.departedAt) },
         { label: "Arrived at hub", value: formatHistoryTimestamp(historyDetail.arrivedAt) },
         { label: "Arrival confirmed at", value: formatHistoryTimestamp(historyDetail.arrivalConfirmedAt) },
         { label: "Destination received at", value: formatHistoryTimestamp(historyDetail.destinationReceivedAt) },
@@ -2403,6 +2401,8 @@ export function TransitMissionsPage() {
                       selectedMission.purpose ===
 
                         "BATTERY_STOP" &&
+
+                      selectedMission.requiredDepartureBatteryPct !== undefined &&
 
                       selectedMission.batteryLevelPct <
 
@@ -3139,22 +3139,21 @@ export function TransitMissionsPage() {
       )}
 
       {proofTarget && (
-        <ProofActionDialog key={`${proofTarget.key}:${proofTarget.action}`} title={proofTarget.action === "arrival" ? "Confirm arrival" : proofTarget.action === "ready" ? "Replace battery" : "Confirm dispatch"}
+        <ProofActionDialog key={`${proofTarget.key}:${proofTarget.action}`} requireBundleProof={proofTarget.action === "dispatch" && proofMission?.isBundled === true} title={proofTarget.action === "arrival" ? "Confirm arrival" : "Confirm dispatch"}
           reference={proofMission?.missionId ?? proofTarget.id} description={proofTarget.action === "arrival"
             ? (proofMission && isContinuationMission(proofMission) ? "Attach a photo of the drone after landing at this hub." : "Attach a photo of the landed drone and parcel at this hub.")
-            : proofTarget.action === "ready" ? `Attach a photo of the installed battery${proofMission ? ` (${operatorAssignedBatteryId(proofMission) || "assigned by Operator"})` : ""}.` : "Attach a photo of the drone ready to depart this hub."}
-          confirmLabel={proofTarget.action === "arrival" ? "Confirm arrival" : proofTarget.action === "ready" ? "Ready" : "Dispatch"}
+            : "Attach a photo of the drone ready to depart this hub."}
+          confirmLabel={proofTarget.action === "arrival" ? "Confirm arrival" : "Dispatch"}
           disabled={!proofMission || !proofMission.backendMissionId ||
-            (proofTarget.action === "arrival" && (confirmArrivalMutation.isPending || arrivalConfirmedFor(proofMission) || !canConfirmLandedMission(proofMission))) ||
-            (proofTarget.action === "ready" && (!isContinuationMission(proofMission) || swappingKey !== null || batterySwapMutation.isPending || !arrivalConfirmedFor(proofMission) || batterySwappedFor(proofMission) || proofMission.status !== "At Hub" || dispatchedRelayMissionIds.includes(arrivalKey(proofMission)) || !operatorAssignedBatteryId(proofMission) || operatorAssignedBatteryId(proofMission).toUpperCase() === proofMission.batteryId?.trim().toUpperCase() || (proofMission.assignedReplacementBatteryPct !== undefined && proofMission.assignedReplacementBatteryPct < proofMission.requiredDepartureBatteryPct))) ||
+            (proofTarget.action === "arrival" && (isArrivalPending(proofMission) || arrivalConfirmedFor(proofMission) || !canConfirmLandedMission(proofMission))) ||
             (proofTarget.action === "dispatch" && (!isContinuationMission(proofMission) || dispatchingKey !== null || batterySwapMutation.isPending || dispatchMutation.isPending || dispatchedRelayMissionIds.includes(arrivalKey(proofMission)) || !["At Hub", "Ready"].includes(proofMission.status) || !arrivalConfirmedFor(proofMission) || (!batterySwappedFor(proofMission) && proofMission.status !== "Ready")))}
           onCancel={() => setProofTarget(null)} onConfirm={image => {
             const current = proofMission; const action = proofTarget.action; setProofTarget(null);
             if (!current) return;
             if (action === "arrival") void requestConfirm(current, image);
-            else if (action === "ready") void markRelayReady(current, image);
             else void dispatchMission(current, image);
           }}>
+          {proofMission && <BundleOrderList bundle={proofMission} />}
           {!proofMission && <p role="status" className="text-[13px] text-orange-500">Mission information changed. Close this dialog and reopen the action.</p>}
         </ProofActionDialog>
       )}

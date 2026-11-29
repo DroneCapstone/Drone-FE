@@ -1,3 +1,4 @@
+import { readBundleInfo, type BundleInfo } from "./bundleInfo";
 import { readHistoryProofFields, type HistoryProofFields } from "./proofImages";
 import {
 
@@ -47,7 +48,7 @@ export type TransitMissionPurpose =
 
   | "UNKNOWN";
 
-export type TransitMission = {
+export type TransitMission = BundleInfo & {
 
   id: string;
 
@@ -128,9 +129,8 @@ export type TransitMission = {
 
   batteryLevelPct: number;
 
-  requiredDepartureBatteryPct:
-
-    number;
+  /** Actual minimum supplied by Backend, when available. */
+  requiredDepartureBatteryPct?: number;
 
   batteryServiceRequired:
 
@@ -787,8 +787,15 @@ function mapApiTransitMission(value: unknown): TransitMission | null {
 
   );
 
+  const requiredDepartureBatteryPct = pickNumber(
+    value,
+    ["required_departure_battery_pct", "required_battery_pct"],
+    Number.NaN,
+  );
+
   return {
 
+    ...readBundleInfo(value),
     id: pickString(value, ["transit_id", "id"], `TM-${missionRaw}`),
 
     backendMissionId,
@@ -861,15 +868,9 @@ function mapApiTransitMission(value: unknown): TransitMission | null {
 
     ),
 
-    requiredDepartureBatteryPct: pickNumber(
-
-      value,
-
-      ["required_departure_battery_pct", "required_battery_pct"],
-
-      100,
-
-    ),
+    requiredDepartureBatteryPct: Number.isFinite(requiredDepartureBatteryPct)
+      ? requiredDepartureBatteryPct
+      : undefined,
 
     // Per new BE flow, a confirmed relay stop always requires a battery swap
 
