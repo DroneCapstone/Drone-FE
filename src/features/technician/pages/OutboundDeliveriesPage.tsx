@@ -564,7 +564,7 @@ export function OutboundDeliveriesPage() {
           onCancel={() => setReceiveProofOrderId(null)} onConfirm={image => { const id = receiveProofOrderId; setReceiveProofOrderId(null); void handleReceiveAtHub(id, image); }} />
       )}
       {dispatchCandidate && (
-        <ProofActionDialog key={JSON.stringify(["dispatch", dispatchCandidate.orderId, dispatchCandidate.backendMissionId, dispatchCandidate.assignedDroneId, dispatchCandidate.installedBatteryId, dispatchCandidate.isBundled, dispatchCandidate.isSecondaryBundledOrder, dispatchCandidate.bundledOrderIds, dispatchCandidate.totalOrdersCount])} title="Confirm dispatch" requireBundleProof={dispatchCandidate.isBundled === true}
+        <ProofActionDialog key={JSON.stringify(["dispatch", dispatchCandidate.orderId, dispatchCandidate.backendMissionId, dispatchCandidate.assignedDroneId, dispatchCandidate.installedBatteryId, dispatchCandidate.isBundled, dispatchCandidate.isSecondaryBundledOrder, dispatchCandidate.bundledOrderIds, dispatchCandidate.totalOrdersCount])} title="Confirm dispatch" requireBundleProof={false}
           reference={display(dispatchCandidate.backendMissionId)} description="Check the assigned battery and pre-flight inspection. Attach a photo of the drone and loaded parcel before departure."
           confirmLabel="Confirm dispatch" disabled={!isInitialDispatchCandidate(dispatchCandidate) || dispatchingMissionId !== null || outboundReadyMutation.isPending || outboundDispatchMutation.isPending}
           onCancel={() => setDispatchConfirmOrderId(null)} onConfirm={image => { setDispatchConfirmOrderId(null); void handleInitialDispatch(dispatchCandidate, image); }}>

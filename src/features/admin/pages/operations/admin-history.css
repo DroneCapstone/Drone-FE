@@ -26,10 +26,52 @@
 .admin-workspace .ah-asset-links{border:1px solid var(--border);border-radius:11px;background:var(--surface);padding:16px;margin:14px 0}
 .admin-workspace .ah-asset-links h2{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:16px;font-weight:600}.admin-workspace .ah-asset-links h2 svg{color:var(--orange)}
 .admin-workspace .ah-asset-links>div{display:flex;gap:8px;flex-wrap:wrap}
-.ah-evidence-dialog{top:50%!important;transform:translate(-50%,-50%)!important;width:min(760px,calc(100vw - 32px))!important;max-height:90dvh;display:flex;flex-direction:column;background:var(--surface)!important;color:var(--text)}
-.ah-evidence-head{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}.ah-evidence-head h2{font-size:17px;font-weight:600;margin:0}
-.ah-evidence-body{overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:14px}.ah-photo{background:var(--surface-2);height:min(39vh,380px);display:grid;place-items:center;overflow:hidden;border-radius:6px}.ah-photo img{width:100%;height:100%;object-fit:contain}.ah-photo-error:after{content:'Image unavailable';color:var(--muted)}
-.ah-photo-controls{display:flex;align-items:center;justify-content:space-between}.ah-thumbs{display:flex;gap:8px;overflow:auto}.ah-thumbs button{width:80px;height:58px;flex:none;padding:2px;background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer}.ah-thumbs button[aria-current=true]{border-color:var(--orange)}.ah-thumbs img{width:100%;height:100%;object-fit:cover;border-radius:4px}
+/* Evidence only: center the Radix content in its full-viewport overlay.
+   Do not use the shared DialogContent's positioning or translate utilities. */
+.ah-evidence-overlay{position:fixed;inset:0;z-index:200;display:grid;place-items:center;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);padding:16px;box-sizing:border-box;overflow:hidden;background:rgb(0 0 0 / 60%);backdrop-filter:blur(5px)}
+.ah-evidence-overlay > .ah-evidence-dialog{position:relative;inset:auto;translate:none;transform:none;margin:0;width:min(760px,100%);min-width:0;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--text,#202124);border:1px solid var(--border,#e2e5e9);border-radius:12px;box-shadow:0 24px 60px rgb(0 0 0 / 25%);outline:none;overflow:hidden;box-sizing:border-box}
+.ah-evidence-head{flex:0 0 auto;padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}.ah-evidence-head h2{font-size:17px;font-weight:600;margin:0}
+.ah-evidence-body{min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.ah-evidence-body>*{flex-shrink:0;min-width:0}
+.ah-evidence-dialog .ah-photo{position:relative;display:block;width:100%;height:min(39vh,380px);background:var(--surface-2);overflow:hidden;border-radius:6px}
+.ah-evidence-dialog :is(.ah-photo,.ah-thumbs button) img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain!important;border-radius:4px}
+.ah-evidence-dialog .ah-image-loading{visibility:hidden}
+.ah-evidence-dialog .ah-image-state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);text-align:center;padding:8px;font-size:13px}
+.ah-evidence-dialog .ah-image-state small{font-size:12px}
+.ah-photo-controls{display:flex;align-items:center;justify-content:space-between}
+.ah-evidence-dialog .ah-thumbs{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:1px 1px 5px;min-height:65px;align-items:flex-start}
+.ah-evidence-dialog .ah-thumbs button{position:relative;width:80px;height:58px;min-height:58px;flex:0 0 80px;padding:2px;background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer;overflow:hidden;box-sizing:border-box}
+.ah-evidence-dialog .ah-thumbs button[aria-current=true]{border-color:var(--orange)}
+.ah-evidence-dialog .ah-thumbs button img{object-fit:cover!important}
 .ah-checklist h3{font-size:14px;margin:12px 0}.ah-checklist>div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);gap:12px}
 @media(max-width:850px){.ah-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-workspace .ah-detail-grid{grid-template-columns:1fr}.admin-workspace .ah-event{grid-template-columns:1fr}.admin-workspace .ah-event>button{justify-self:start}}
 .admin-workspace .ah-actions{display:flex;align-items:center;gap:8px}.admin-workspace .ah-muted{color:var(--muted);font-size:12px}.admin-workspace .ah-replay-events{padding:18px;border-top:1px solid var(--border)}.admin-workspace .ah-current-battery{margin:10px 0;color:var(--muted)}.admin-workspace .admin-history .fh-button:hover{background:var(--orange);border-color:var(--orange);color:white}.admin-workspace .admin-history .fh-playback-panel{border-radius:11px}
+/* Operations detail layout, aligned to existing Operator tokens. */
+.admin-workspace .ah-route-scroll{overflow-x:auto;margin-top:18px;padding:18px 0 4px;border-top:1px solid var(--border)}
+.admin-workspace .ah-route{display:flex;list-style:none;margin:0;padding:0;min-width:max-content}
+.admin-workspace .ah-route li{position:relative;flex:1;min-width:125px;text-align:center;display:flex;align-items:center;flex-direction:column;gap:7px;padding:0 12px}
+.admin-workspace .ah-route li:not(:last-child)::after{content:'';position:absolute;top:12px;left:50%;width:100%;height:1px;background:var(--border)}
+.admin-workspace .ah-route-dot{position:relative;z-index:1;display:grid;place-items:center;width:25px;height:25px;border:1px solid var(--orange);border-radius:50%;color:var(--orange);background:var(--surface);font-size:12px;font-weight:600}
+.admin-workspace .ah-route small,.admin-workspace .ah-hub-group h3 small{font-size:12px;font-weight:400;color:var(--muted)}
+.admin-workspace .ah-hub-group{padding:14px 0;border-bottom:1px solid var(--border)}
+.admin-workspace .ah-hub-group:first-child{padding-top:0}.admin-workspace .ah-hub-group:last-child{padding-bottom:0;border-bottom:0}
+.admin-workspace .ah-hub-group h3{font-size:14px;font-weight:600;margin:0 0 8px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.admin-workspace .ah-package-mission{padding:16px 0;border-bottom:1px solid var(--border)}.admin-workspace .ah-package-mission:last-child{border-bottom:0}
+.admin-workspace .ah-package-mission-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.admin-workspace #ah-battery-history{scroll-margin-top:84px;min-width:0}
+
+/* Work Order Details only: keep all evidence in the header gallery. */
+.admin-workspace .ah-work-order-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.admin-workspace .ah-work-order-actions button{white-space:nowrap}
+.admin-workspace .ah-work-order-evidence-state{margin-top:12px}
+.admin-workspace .ah-work-incident-description{margin-top:16px;min-width:0;width:100%}
+.admin-workspace .ah-work-incident-description .ah-muted{margin-bottom:5px}
+.admin-workspace .ah-work-incident-description .ah-text{font-size:13px;font-weight:400;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Related Incident only: split the original description and its suggested checklist. */
+.admin-workspace .ah-work-incident-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.admin-workspace .ah-work-incident-split>div{min-width:0}
+.admin-workspace .ah-work-incident-checklist{border-left:1px solid var(--border);padding-left:24px}
+.admin-workspace .ah-work-incident-checklist ul{list-style:none;margin:0;padding:0;font-size:13px;font-weight:400;line-height:1.65;color:var(--text)}
+.admin-workspace .ah-work-incident-checklist li{overflow-wrap:anywhere;margin:0 0 4px}
+@media(max-width:850px){.admin-workspace .ah-work-incident-split{grid-template-columns:1fr;gap:14px}.admin-workspace .ah-work-incident-checklist{border-left:0;padding-left:0;border-top:1px solid var(--border);padding-top:14px}}
