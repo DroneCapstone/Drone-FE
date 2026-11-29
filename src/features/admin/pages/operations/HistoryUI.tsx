@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, History, Image, ImageOff, RefreshCw, X } from 'lucide-react';
 import { AdminPageShell } from '../../components/AdminPageShell';
-import { AdminDialogContent } from '../../components/AdminDialogContent';
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AdminToolbar } from '../../components/AdminToolbar';
 import { AdminSelect } from '../../components/AdminSelect';
 import { AdminDateRangePicker, calendarDateKey } from '../../components/AdminDateRangePicker';
@@ -139,7 +139,9 @@ function EvidenceGallery({ event }: { event: HistoryEvent }) {
 }
 export function EvidenceViewer({ event, onClose }: { event: HistoryEvent | null; onClose: () => void }) {
     return <Dialog open={!!event} onOpenChange={open => { if (!open) onClose(); }}>
-        <AdminDialogContent className="ah-evidence-dialog" aria-describedby={undefined}>
+        <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="ah-evidence-overlay">
+                <DialogPrimitive.Content className="admin-dialog-typography ah-evidence-dialog" aria-describedby={undefined}>
             {event && <>
                 <header className="ah-evidence-head"><DialogTitle>Operation Evidence</DialogTitle><ActionButton variant="secondary" onClick={onClose} aria-label="Close"><X size={16}/></ActionButton></header>
                 <div className="ah-evidence-body">
@@ -149,7 +151,9 @@ export function EvidenceViewer({ event, onClose }: { event: HistoryEvent | null;
                     {event.checklist != null && <Checklist value={event.checklist}/>}
                 </div>
             </>}
-        </AdminDialogContent>
+        </DialogPrimitive.Content>
+            </DialogPrimitive.Overlay>
+        </DialogPrimitive.Portal>
     </Dialog>;
 }
 export function Checklist({ value }: {
