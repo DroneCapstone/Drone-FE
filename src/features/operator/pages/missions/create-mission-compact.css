@@ -1432,3 +1432,54 @@
     transition: none;
   }
 }
+
+/* Confirm action is scoped to the selected route card in Create Mission. */
+.mission-builder .mission-route-overview.has-confirm-action .mission-route-key-metrics {
+  width: calc(100% - 280px);
+}
+.mission-builder .mission-route-confirm-actions {
+  position: absolute;
+  right: 18px;
+  bottom: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.mission-builder .mission-route-confirm-actions .mission-route-ai-details {
+  position: static;
+  margin: 0;
+}
+.mission-builder .mission-route-confirm-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 29px;
+  padding: 4px 10px;
+  border: 1px solid #f97316;
+  border-radius: 6px;
+  background: #fff;
+  color: #ff6b00;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mission-builder .mission-route-confirm-button:hover:not(:disabled) { background: #fff7ed; }
+.mission-builder .mission-route-confirm-button:disabled { opacity: .55; cursor: not-allowed; }
+.mission-builder .mission-route-confirm-button:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
+.mission-builder .mission-route-confirmed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #15803d;
+  white-space: nowrap;
+}
+@media (max-width: 850px) {
+  .mission-builder .mission-route-overview.has-confirm-action .mission-route-key-metrics { width: 100%; }
+  .mission-builder .mission-route-confirm-actions { position: static; padding: 0 13px 13px; flex-wrap: wrap; }
+  .mission-builder .mission-route-confirm-actions .mission-route-ai-details { margin: 0; }
+}

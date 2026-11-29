@@ -23,6 +23,10 @@ interface RouteOptionCardProps {
   resolveHubName?: (hubId: string) => string;
   onSelect?: () => void;
   onViewDetails?: () => void;
+  onConfirmRoute?: () => void;
+  routeConfirmed?: boolean;
+  routeConfirmPending?: boolean;
+  routeConfirmDisabled?: boolean;
 }
 
 const displayEnergy = (value?: number) =>
@@ -50,6 +54,10 @@ export function RouteOptionCard({
   resolveHubName,
   onSelect,
   onViewDetails,
+  onConfirmRoute,
+  routeConfirmed = false,
+  routeConfirmPending = false,
+  routeConfirmDisabled = false,
 }: RouteOptionCardProps) {
   const hasRelay = Boolean(route.relayHubIds?.length);
   const legBatteryUse = getRouteLegBatteryUse(route);
@@ -87,7 +95,7 @@ export function RouteOptionCard({
 
   return (
     <article className={`mission-route-card${selected ? ' is-selected' : ''}${expanded ? ' is-expanded' : ''}`}>
-      <div className="mission-route-overview">
+      <div className={`mission-route-overview${onConfirmRoute ? ' has-confirm-action' : ''}`}>
       <button
         type="button"
         className="mission-route-select"
@@ -119,9 +127,24 @@ export function RouteOptionCard({
           <span><small>Total estimated energy</small><strong>{displayEnergy(route.predictedEnergyWh)}</strong></span>
         </span>
       </button>
-      <button type="button" className="text-button mission-route-ai-details" onClick={onViewDetails}>
-        View AI details
-      </button>
+      {onConfirmRoute ? (
+        <div className="mission-route-confirm-actions">
+          <button type="button" className="text-button mission-route-ai-details" onClick={onViewDetails}>
+            View AI details
+          </button>
+          {routeConfirmed ? (
+            <span className="mission-route-confirmed" role="status"><Icon name="check" size={14} />Route confirmed</span>
+          ) : (
+            <button type="button" className="mission-route-confirm-button" disabled={routeConfirmDisabled || routeConfirmPending} aria-busy={routeConfirmPending} onClick={onConfirmRoute}>
+              {routeConfirmPending ? 'Checking orders…' : 'Confirm route'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <button type="button" className="text-button mission-route-ai-details" onClick={onViewDetails}>
+          View AI details
+        </button>
+      )}
       </div>
 
       {expanded && (
