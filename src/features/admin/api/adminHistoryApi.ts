@@ -73,9 +73,9 @@ export function mapMission(v: unknown): HistoryMission {
         throw new Error('A mission has no identifier.');
     const list = r.legs_detail ?? r.legs ?? r.mission_legs;
     // Never substitute scheduled_route or predicted values for actual legs.
-    const legs = (Array.isArray(list) ? list : []).map((x, i) => { const l = record(x); return { id: text(l, 'id', 'leg_id') || String(i + 1), sequence: number(l,'leg_sequence_no','sequence_no','sequence') ?? i+1, from: text(l, 'from_hub_id', 'fromHubId', 'origin_hub_id'), to: text(l, 'to_hub_id', 'toHubId', 'destination_hub_id'), status: text(l, 'status'), battery: text(l, 'actual_battery_id', 'battery_id', 'batteryId'), departed: validTime(text(l, 'leg_started_at','departed_at', 'departedAt')), arrived: validTime(text(l, 'leg_completed_at','arrived_at', 'arrivedAt')), startPct: number(l, 'actual_start_battery_pct', 'start_battery_pct','battery_pct_begin'), endPct: number(l, 'actual_end_battery_pct', 'end_battery_pct') }; });
+    const legs = (Array.isArray(list) ? list : []).map((x, i) => { const l = record(x); return { id: text(l, 'id', 'leg_id') || String(i + 1), sequence: number(l,'leg_sequence_no','sequence_no','sequence') ?? i+1, from: text(l, 'from_hub_id', 'fromHubId', 'origin_hub_id'), to: text(l, 'to_hub_id', 'toHubId', 'destination_hub_id'), status: text(l, 'status'), battery: text(l, 'actual_battery_id', 'battery_id', 'batteryId'), departed: validTime(text(l, 'leg_started_at','started_at','departed_at', 'departedAt')), arrived: validTime(text(l, 'leg_completed_at','completed_at','arrived_at', 'arrivedAt')), startPct: number(l, 'actual_start_battery_pct', 'start_battery_pct','battery_pct_begin'), endPct: number(l, 'actual_end_battery_pct', 'end_battery_pct') }; });
     const bundled = r.bundled_order_ids ?? r.bundledOrderIds;
-    return { id, flightId: text(r, 'flight_id') || undefined, drone: text(r, 'drone_id', 'droneId'), origin: text(r, 'origin_hub_id', 'originHubId', 'from_hub_id'), destination: text(r, 'destination_hub_id', 'destinationHubId', 'to_hub_id'), route: text(r, 'route_string', 'route_path_string', 'route', 'route_name'), status: ['COMPLETED', 'MISSION_COMPLETED', 'ARRIVAL_COMPLETED'].includes(status) ? 'Completed' : ['FAILED', 'REJECTED'].includes(status) ? 'Failed' : ['FLYING', 'IN_PROGRESS', 'ACTIVE', 'ACTIVE_MISSION'].includes(status) ? 'Flying' : ['SCHEDULED', 'APPROVED', 'PENDING_APPROVAL', 'AWAITING_PAYMENT'].includes(status) ? 'Scheduled' : text(r, 'status') || 'Unknown', departed: validTime(text(r, 'departed_at', 'departedAt', 'departure')), arrived: validTime(text(r, 'arrived_at', 'arrivedAt', 'arrival')), orderIds: [...new Set([text(r, 'order_id', 'orderId'), ...(Array.isArray(bundled) ? bundled.filter((x): x is string => typeof x === 'string') : [])].filter(Boolean))], legs, raw: r };
+    return { id, flightId: text(r, 'flight_id') || undefined, drone: text(r, 'drone_id', 'droneId'), origin: text(r, 'origin_hub_id', 'originHubId', 'from_hub_id'), destination: text(r, 'destination_hub_id', 'destinationHubId', 'to_hub_id'), route: text(r, 'route_string', 'route_path_string', 'route', 'route_name'), status: ['COMPLETED', 'MISSION_COMPLETED', 'ARRIVAL_COMPLETED'].includes(status) ? 'Completed' : ['FAILED', 'REJECTED'].includes(status) ? 'Failed' : ['FLYING', 'IN_PROGRESS', 'ACTIVE', 'ACTIVE_MISSION'].includes(status) ? 'Flying' : ['SCHEDULED', 'APPROVED', 'PENDING_APPROVAL', 'AWAITING_PAYMENT'].includes(status) ? 'Scheduled' : text(r, 'status') || 'Unknown', departed: validTime(text(r, 'departed_at', 'departedAt', 'departure')), arrived: validTime(text(r, 'arrived_at', 'arrivedAt', 'arrival')), orderIds: [...new Set([text(r, 'order_id', 'orderId'), ...(Array.isArray(r.order_ids) ? r.order_ids.filter((x): x is string => typeof x === 'string') : []), ...(Array.isArray(bundled) ? bundled.filter((x): x is string => typeof x === 'string') : [])].filter(Boolean))], legs, raw: r };
 }
 export const isHistory = (m: HistoryMission) => m.status === 'Completed' || (m.status === 'Failed' && Boolean(m.departed));
 export const recordedLeg = (l: RecordedLeg) => Boolean(l.departed || l.arrived || canonical(l.status) === 'COMPLETED');
@@ -121,9 +121,9 @@ export async function getMission(id: string, flightId?: string): Promise<History
     if (text(f, 'mission_id') && text(f, 'mission_id') !== id) throw new Error('Mission identifier does not match.');
     if (text(o, 'mission_id', 'id') && text(o, 'mission_id', 'id') !== id) throw new Error('Mission identifier does not match.');
     if (!Object.keys(f).length && !Object.keys(o).length) throw (operator.status === 'rejected' ? operator.reason : new Error('Flight details unavailable.'));
-    const combined = { ...f, ...o, mission_id: id, flight_id: resolved || text(f, 'flight_id'),
+    const combined = { ...f, ...o, order_id: text(o,'order_id','orderId')||text(f,'order_id'), order_ids: [...new Set([...mapMission({...f,mission_id:id}).orderIds,...mapMission({...o,mission_id:id}).orderIds])], mission_id: id, flight_id: resolved || text(f, 'flight_id'),
         status: text(f,'status') || text(o,'status','mission_status'),
-        duration_minutes: f.duration_minutes, energy_wh: f.energy_wh, payload_weight_kg: f.payload_weight_kg ?? o.payload_weight_kg,
+        duration_minutes: f.duration_minutes ?? o.duration_minutes, energy_wh: f.energy_wh ?? o.energy_wh, incidents: f.incidents ?? o.incidents, payload_weight_kg: f.payload_weight_kg ?? o.payload_weight_kg,
         departed_at: text(o, 'departed_at', 'departedAt') || text(f, 'departure', 'departed_at'),
         arrived_at: text(o, 'arrived_at', 'arrivedAt') || text(f, 'arrival', 'arrived_at'),
         legs_detail: f.legs_detail ?? f.legs ?? f.mission_legs ?? o.legs_detail ?? o.legs ?? o.mission_legs,
@@ -194,6 +194,24 @@ export interface ReadWindow<T> {
     items: T[];
     partial: boolean;
 }
+/** New fleet-wide lists use offset pagination. Stop on repeated pages or a bounded window. */
+export async function readAdminHistory(path: string, keys: string[], identity: (r: RecordData) => string, filters: Record<string,string> = {}, limit = 100): Promise<ReadWindow<RecordData>> {
+    const unique = new Map<string,RecordData>();
+    for (let page=0;page<50;page++) {
+        const params=new URLSearchParams({...Object.fromEntries(Object.entries(filters).filter(([,v])=>v)),limit:String(limit),offset:String(page*limit)});
+        const payload=await adminRequest<unknown>(`${path}?${params}`);
+        const list=rows(payload,keys).map(record); let added=0;
+        for(const r of list){const key=identity(r);if(!key)throw new Error('History record has no identifier.');if(!unique.has(key)){unique.set(key,r);added++;}}
+        const total=number(record(payload),'total','total_count')??number(unwrap(payload),'total','total_count');
+        if(!list.length)return {items:[...unique.values()],partial:total!==undefined&&unique.size<total};
+        if(!added)return {items:[...unique.values()],partial:true};
+        if(total!==undefined?unique.size>=total:list.length<limit)return {items:[...unique.values()],partial:false};
+    }
+    return {items:[...unique.values()],partial:true};
+}
+export const packageIndex=()=>readAdminHistory('/admin/orders/package-history',['orders','package_history'],r=>text(r,'order_id','id'));
+export const fleetAlerts=(drone='')=>readAdminHistory('/admin/fleet/maintenance-alerts',['alerts','maintenance_alerts'],r=>text(r,'id','alert_id'),{drone_id:drone});
+export const fleetWorkOrders=async(drone=''):Promise<ReadWindow<HistoryWork>>=>{const result=await readAdminHistory('/admin/fleet/work-orders',['work_orders'],r=>text(r,'id','work_order_id'),{drone_id:drone});return {items:result.items.map(r=>mapWork(r,drone)),partial:result.partial};};
 // Cap history scan and expose truncation; never infer missing evidence from an empty page.
 export async function readLogs(resourceType?: string, action?: string): Promise<ReadWindow<ActivityLogItem>> {
     const first = await adminLogsApi.activity({ page: 1, page_size: 50, resource_type: resourceType, action, status: 'success' });
@@ -209,15 +227,17 @@ export async function readLogs(resourceType?: string, action?: string): Promise<
 /** The document exposes per-order proof, not a global proof-image endpoint.
  * Use logs for the index; request actual proof only on detail / selected mission. */
 export async function packageHistory() { const data = await readLogs('order'); return { items: data.items.map(packageEvent).filter((x): x is HistoryEvent => x !== null), partial: data.partial }; }
-export async function orderProofHistory(id: string): Promise<ReadWindow<HistoryEvent>> {
+export async function orderProofHistory(id: string): Promise<ReadWindow<HistoryEvent> & { order: RecordData }> {
     const payload = await adminRequest<unknown>(`/admin/orders/${encodeURIComponent(id)}/proof-images`);
+    const detail=unwrap(payload);
+    if(text(detail,'order_id')&&text(detail,'order_id')!==id)throw new Error('Order identifier does not match.');
     const list = rows(payload, ['proof_images', 'order_proof_images', 'proof_images_json']);
-    return { items: list.map((item, i) => { const r = record(item); const stage = text(r, 'stage'); return { id: i + 1, order: id, mission: text(r,'mission_id'), drone: text(r,'drone_id'), hub: text(r,'hub_id'), actor: text(r,'technician_name','technician_id'), at: validTime(text(r,'recorded_at','timestamp')), stage: stages[canonical(stage)] || stage || 'Handling evidence', photos: imageUrls(r), checklist: r.checklist, note: text(r,'note'), details: r }; }), partial: false };
+    return { order: detail, items: list.map((item, i) => { const r = record(item); const stage = text(r, 'stage'); return { id: i + 1, order: id, mission: text(r,'mission_id'), drone: text(r,'drone_id'), hub: text(r,'hub_id'), actor: text(r,'technician_name','technician_id'), at: validTime(text(r,'recorded_at','timestamp')), stage: stages[canonical(stage)] || stage || 'Handling evidence', photos: imageUrls(r), checklist: r.checklist, note: text(r,'note'), details: r }; }), partial: false };
 }
 export async function missionProofHistory(ids: string[]): Promise<ReadWindow<HistoryEvent>> {
     if (!ids.length) return {items: [], partial: true};
     const results = await limitedMap([...new Set(ids)], orderProofHistory);
-    const ok = results.filter((r): r is PromiseFulfilledResult<ReadWindow<HistoryEvent>> => r.status === 'fulfilled');
+    const ok = results.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof orderProofHistory>>> => r.status === 'fulfilled');
     if (!ok.length) throw (results[0] as PromiseRejectedResult).reason;
     return { items: ok.flatMap(r => r.value.items).map((e,i) => ({...e,id:i+1})), partial: ok.length !== results.length || ok.some(r => r.value.partial) };
 }
