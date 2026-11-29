@@ -645,6 +645,79 @@
   }
 }
 
+/* Consolidation UI preview — scoped to this panel only. */
+.mission-builder .mission-bundle-panel .panel-head { margin-bottom: 4px; }
+.mission-builder .mission-bundle-count {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mission-builder .mission-bundle-panel .mission-bundle-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  gap: 10px;
+}
+.mission-builder .mission-bundle-label-row,
+.mission-builder .mission-bundle-hub-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mission-builder .mission-bundle-available-heading strong,
+.mission-builder .mission-bundle-hub-label strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.mission-builder .mission-bundle-hub-label { justify-content: flex-start; }
+.mission-builder .mission-bundle-hub-group { display: grid; gap: 8px; }
+.mission-builder .mission-bundle-panel .mission-bundle-primary,
+.mission-builder .mission-bundle-panel .mission-bundle-candidate { padding: 10px 12px; }
+.mission-builder .mission-bundle-panel .mission-bundle-primary > strong { white-space: nowrap; }
+.mission-builder .mission-bundle-lock { color: var(--muted); flex-shrink: 0; }
+.mission-builder .mission-bundle-panel .mission-bundle-candidate-copy { gap: 3px; }
+.mission-builder .mission-bundle-panel .mission-bundle-candidate-copy strong { overflow-wrap: anywhere; }
+.mission-builder .mission-bundle-candidate .mission-bundle-candidate-copy strong { color: var(--blue, #2563a6); }
+.mission-builder .mission-bundle-panel .mission-bundle-candidate input { margin: 0; }
+.mission-builder .mission-bundle-candidate.is-selected {
+  border-color: var(--orange);
+  background: color-mix(in srgb, var(--orange) 5%, var(--surface));
+}
+.mission-builder .mission-bundle-candidate.is-disabled { opacity: .55; cursor: not-allowed; }
+.mission-builder .mission-bundle-candidate.is-disabled:hover { border-color: var(--border); }
+.mission-builder .mission-bundle-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--orange, #f97316);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mission-builder .mission-bundle-clear { color: var(--text); }
+.mission-builder .mission-bundle-link:hover { text-decoration: underline; }
+.mission-builder .mission-bundle-link:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+.mission-builder .mission-bundle-preview-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.mission-builder .mission-bundle-preview-note > svg { flex-shrink: 0; }
+.mission-builder .mission-bundle-preview-note > span { flex: 1; min-width: 120px; }
+
 /* Assign: match Back and Assign height; no extra progress row below buttons. */
 .mission-builder .mission-builder-actions {
   align-items: center;

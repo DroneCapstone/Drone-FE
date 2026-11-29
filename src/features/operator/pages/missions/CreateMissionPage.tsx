@@ -2,7 +2,7 @@ import { formatHubName } from '../../utils/displayEnglish';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { OperatorLoadingState } from '../../components/OperatorLoadingState';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Info, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Info, Loader2, Lock, MapPin } from 'lucide-react';
 
 import { ActionButton } from '../../../../components/ui/ActionButton';
 import { Icon } from '../../../../components/ui/Icon';
@@ -28,6 +28,7 @@ import {
 } from '../../hooks/useMissionQueries';
 import type { Order, OperatorDrone, RouteOption } from '../../types/operator';
 import type { DispatchResourceRecommendation } from '../../api/missionApi';
+import type { PostAnalyzeBundleCandidate } from '../../api/missionBundleApi';
 
 import {
   formatDeliveryWindow,
@@ -43,11 +44,23 @@ import './create-mission-compact.css';
 
 const STEPS = ['Order info', 'Drone, battery & route', 'Review & assign'] as const;
 
-// TEMPORARILY DISABLED: Post-Analyze Order Consolidation is not production-ready.
-// Keep the original UI, state and API wiring below (DO NOT DELETE) for later integration.
-// Re-enable only after BE supports route-aware validation of per-leg pickup/drop-off,
-// payload and energy; until then Create Mission handles the primary Order only.
+// UI preview only. Keep the existing BE query disabled until integration is approved.
+// Demo IDs must never be used for real Mission creation.
+const SHOW_ORDER_CONSOLIDATION_UI_PREVIEW = true;
 const ENABLE_POST_ANALYZE_ORDER_CONSOLIDATION = false;
+
+function makeBundlePreviewCandidates(relayHubIds: string[], destinationHubId: string): PostAnalyzeBundleCandidate[] {
+  // Illustrative orders, scoped to the currently selected route. Not BE results.
+  return [...new Set(relayHubIds)].flatMap((hubId, hubIndex) =>
+    (hubIndex === 0 ? [0.6, 0.8] : [1.2]).map((payloadKg, index) => ({
+      orderId: `DEMO-ORD-${String(hubIndex + 1).padStart(2, '0')}-${String(index + 1).padStart(2, '0')}`,
+      payloadKg,
+      originHubId: hubId,
+      destinationHubId,
+      deliveryMode: 'Normal',
+    })),
+  );
+}
 
 
 // Capture the Review data at the moment Assign is clicked. React Query is free
@@ -263,7 +276,11 @@ export function CreateMissionPage() {
   // Legacy Step-1 bundles in saved drafts are never restored into the new post-analyze flow.
   // These choices are previews until Backend supports route-aware leg validation.
   const [bundledOrderIds, setBundledOrderIds] = useState<string[]>([]);
-  const [bundleEnabled, setBundleEnabled] = useState(false);
+  const [bundleEnabled, setBundleEnabled] = useState(false); // panel expanded, independent of selection
+  useEffect(() => {
+    setBundledOrderIds([]);
+    setBundleEnabled(false);
+  }, [orderId, selectedDroneId, selectedBatteryId, selectedRouteId]);
   const currentOrderRef = useRef(orderId);
   // A new order in the URL must not inherit another order's consolidation or route.
   useEffect(() => {
@@ -371,7 +388,7 @@ export function CreateMissionPage() {
     !isPlanningAnalysisFetching && !planningAnalysisError,
   );
   const {
-    data: bundleCandidates,
+    data: apiBundleCandidates,
     error: bundleCandidatesError,
     isLoading: isBundleCandidatesLoading,
     isFetching: isBundleCandidatesFetching,
@@ -687,10 +704,6 @@ export function CreateMissionPage() {
 
   const totalPayloadKg = order.payloadKg; // Initial Analyze and capacity checks use ONLY the primary Order.
   const selectedDroneHasCapacity = Boolean(selectedDrone && totalPayloadKg <= selectedDrone.maxPayloadKg + 0.0001);
-  const availableBundleCandidateIds = new Set((bundleCandidates?.candidates ?? []).map((item) => item.orderId));
-  const hasEligibleBundleCandidates = (bundleCandidates?.candidates.length ?? 0) > 0;
-  const bundleSelectionAvailable = bundledOrderIds.every((id) => availableBundleCandidateIds.has(id));
-  const hasUnverifiedBundle = bundledOrderIds.length > 0;
   const routeOptions = planningAnalysis?.routes ?? [];
   // UI order only: show every BE AI-recommended route first. Keep the original
   // relative order of all other routes; never mutate the React Query/API data.
@@ -749,6 +762,22 @@ export function CreateMissionPage() {
   const selectedRelayHubIds = selectedRoute
     ? getRouteRelayHubIds(selectedRoute, planningOriginHubId, order.destinationHubId)
     : [];
+  const bundlePreviewMode = SHOW_ORDER_CONSOLIDATION_UI_PREVIEW && !ENABLE_POST_ANALYZE_ORDER_CONSOLIDATION;
+  const bundleRelayHubIds = [...new Set(bundlePreviewMode ? selectedRelayHubIds : swapRelayHubIds)];
+  const bundleCandidates = (bundlePreviewMode
+    ? makeBundlePreviewCandidates(bundleRelayHubIds, order.destinationHubId)
+    : apiBundleCandidates?.candidates ?? []).filter(candidate =>
+      candidate.orderId !== order.id && !!candidate.originHubId &&
+      bundleRelayHubIds.includes(candidate.originHubId) && candidate.destinationHubId === order.destinationHubId,
+    );
+  const canSelectBundleCandidate = (candidate: PostAnalyzeBundleCandidate) =>
+    Boolean(selectedDrone && candidate.payloadKg !== undefined && Number.isFinite(candidate.payloadKg) &&
+      candidate.payloadKg > 0 && order.payloadKg + candidate.payloadKg <= selectedDrone.maxPayloadKg + 0.0001);
+  const availableBundleCandidateIds = new Set(bundleCandidates.filter(canSelectBundleCandidate).map(candidate => candidate.orderId));
+  const selectedBundleCandidate = bundleCandidates.find(candidate => bundledOrderIds.includes(candidate.orderId));
+  const bundleSelectionAvailable = bundledOrderIds.every(id => availableBundleCandidateIds.has(id));
+  const hasUnverifiedBundle = bundledOrderIds.length > 0;
+  const bundleDisplayPayload = order.payloadKg + (selectedBundleCandidate?.payloadKg ?? 0);
   const hasOrderHubs = Boolean(planningOriginHubId && order.destinationHubId);
   const canContinueStep1 = Boolean(canCreateMissionForOrder(order) && hasOrderHubs);
   const canContinueStep2 = Boolean(
@@ -838,7 +867,7 @@ export function CreateMissionPage() {
   const updateBundledOrders = (nextIds: string[], enabled: boolean) => {
     // A Post-Analyze preview must not invalidate the chosen Drone, Battery, or Route.
     setBundleEnabled(enabled);
-    setBundledOrderIds(enabled ? nextIds.filter((id) => availableBundleCandidateIds.has(id)) : []);
+    setBundledOrderIds(enabled ? nextIds.filter((id) => availableBundleCandidateIds.has(id)).slice(0, 1) : []);
   };
 
   const handleBatterySelect = (batteryId: string) => {
@@ -1412,109 +1441,116 @@ export function CreateMissionPage() {
               )}
             </OperatorPanel>
             )}
-            {/* TEMPORARILY HIDDEN: Combine eligible orders is unfinished.
-                The complete panel is intentionally preserved below behind the disabled
-                feature flag, rather than deleted or redesigned. */}
-            {ENABLE_POST_ANALYZE_ORDER_CONSOLIDATION && selectedRoute && (
-              <OperatorPanel title="Combine eligible orders" eyebrow="OPTIONAL · AFTER ROUTE ANALYSIS">
-                {!routeSelectionConfirmed ? (
-                  <div className="mission-bundle-availability" role="status">
-                    Select a route above to check for optional consolidation. The AI-recommended route is highlighted by default, but must be confirmed by the Operator for this step.
-                  </div>
-                ) : swapRelayHubIds.length === 0 || !selectedRouteIsFeasible ? (
-                  <div className="mission-bundle-availability" role="status">
-                    {!selectedRouteIsFeasible
-                      ? 'The selected route has not passed BE energy and availability checks. Consolidation is not offered.'
-                      : selectedRelayHubIds.length === 0
-                        ? 'The selected route has no Relay Hub. Continue with this Order only.'
-                        : 'This route has a Relay Hub, but BE has not confirmed a battery swap here. Consolidation is not offered.'}
-                    {hasUnverifiedBundle && (
-                      <ActionButton variant="secondary" onClick={() => updateBundledOrders([], false)}>Use single order</ActionButton>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <div className="mission-bundle-summary">
-                      <strong>Selected route: {selectedRoute.id}</strong>
-                      <span>Battery-swap Relay Hub: {swapRelayHubIds.map(hubName).join(', ')}</span>
-                      <span>Additional Orders are suggested by BE for this route, not from the general Order list.</span>
-                    </div>
-                    {isBundleCandidatesLoading || (isBundleCandidatesFetching && !bundleCandidates) ? (
+            {/* Optional consolidation UI. In preview mode the candidate endpoint stays disabled. */}
+            {(SHOW_ORDER_CONSOLIDATION_UI_PREVIEW || ENABLE_POST_ANALYZE_ORDER_CONSOLIDATION) && selectedRoute && (
+              <OperatorPanel
+                title="Combine eligible orders"
+                className="mission-bundle-panel"
+                action={
+                  <button
+                    type="button"
+                    className="mission-bundle-link mission-bundle-expand"
+                    aria-expanded={bundleEnabled}
+                    aria-controls="mission-bundle-preview-content"
+                    onClick={() => setBundleEnabled(open => !open)}
+                  >
+                    {bundleEnabled ? 'Hide orders' : 'View orders'}
+                    {bundleEnabled ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                  </button>
+                }
+              >
+                <div className="mission-bundle-count">
+                  {routeSelectionConfirmed && selectedRouteIsFeasible
+                    ? `${bundleCandidates.length} candidate${bundleCandidates.length === 1 ? '' : 's'} · ${bundledOrderIds.length} selected`
+                    : 'Optional consolidation'}
+                  {bundlePreviewMode && ' · Demo data'}
+                </div>
+                {bundleEnabled && (
+                  <div id="mission-bundle-preview-content" className="mission-bundle-section">
+                    {!routeSelectionConfirmed ? (
+                      <div className="mission-bundle-availability" role="status">Select a route above to view orders.</div>
+                    ) : !selectedRouteIsFeasible ? (
+                      <div className="mission-bundle-availability" role="status">The selected route is not feasible. Consolidation is unavailable.</div>
+                    ) : bundleRelayHubIds.length === 0 ? (
+                      <div className="mission-bundle-availability" role="status">No eligible Relay Hub on this route. Continue with the primary order.</div>
+                    ) : !bundlePreviewMode && (isBundleCandidatesLoading || (isBundleCandidatesFetching && !apiBundleCandidates)) ? (
                       <OperatorLoadingState label="Checking orders for the selected route…" compact />
-                    ) : bundleCandidatesError ? (
+                    ) : !bundlePreviewMode && bundleCandidatesError ? (
                       <div className="operator-empty-state mission-create-gate">
                         <strong>Unable to load route-compatible orders</strong>
                         <span>{bundleCandidatesError instanceof Error ? bundleCandidatesError.message : 'Post-Analyze candidate API is unavailable.'}</span>
                         <ActionButton variant="secondary" onClick={() => void refetchBundleCandidates()}>Retry</ActionButton>
-                        {hasUnverifiedBundle && (
-                          <ActionButton variant="secondary" onClick={() => updateBundledOrders([], false)}>Use single order</ActionButton>
-                        )}
                       </div>
-                    ) : !hasEligibleBundleCandidates ? (
-                      <div className="mission-bundle-availability" role="status">
-                        No eligible additional Orders returned for this route. Continue with this Order only.
-                        {hasUnverifiedBundle && (
-                          <ActionButton variant="secondary" onClick={() => updateBundledOrders([], false)}>Use single order</ActionButton>
-                        )}
-                      </div>
+                    ) : bundleCandidates.length === 0 ? (
+                      <div className="mission-bundle-availability" role="status">No eligible orders found. Continue with the primary order.</div>
                     ) : (
                       <>
-                        <label className="mission-bundle-toggle">
-                          <input
-                            type="checkbox"
-                            checked={bundleEnabled}
-                            onChange={(event) => updateBundledOrders(event.target.checked ? bundledOrderIds : [], event.target.checked)}
-                          />
-                          <span>
-                            <strong>Combine with other eligible orders</strong>
-                            <small>{bundleCandidates?.candidates.length} route-compatible candidate(s) found. Optional preview; BE validation is still required before assigning.</small>
+                        <div className="mission-bundle-label-row"><span>Primary order</span><span>Payload</span></div>
+                        <div className="mission-bundle-primary">
+                          <Lock size={14} className="mission-bundle-lock" aria-hidden="true" />
+                          <span className="mission-bundle-candidate-copy">
+                            <strong>{order.id}</strong>
+                            <small>{originHubLabel} → {destinationHubLabel}</small>
                           </span>
-                        </label>
-                        {bundleEnabled && (
-                          <div className="mission-bundle-section">
-                            <div className="mission-bundle-primary">
-                              <span><small>Primary Order</small><strong>{order.id}</strong></span>
-                              <strong>{order.payloadKg.toFixed(2)} kg</strong>
-                            </div>
-                            <div className="mission-bundle-candidates" role="group" aria-label="Eligible route orders to combine">
-                              {bundleCandidates?.candidates.map((candidate) => (
-                                <label className="mission-bundle-candidate" key={candidate.orderId}>
-                                  <input
-                                    type="checkbox"
-                                    checked={bundledOrderIds.includes(candidate.orderId)}
-                                    onChange={(event) => updateBundledOrders(
-                                      event.target.checked
-                                        ? [...bundledOrderIds, candidate.orderId]
-                                        : bundledOrderIds.filter((id) => id !== candidate.orderId), true,
-                                    )}
-                                  />
-                                  <span className="mission-bundle-candidate-copy">
-                                    <strong>{candidate.orderId}</strong>
-                                    <small>{candidate.originHubId && candidate.destinationHubId
-                                      ? `${hubName(candidate.originHubId)} → ${hubName(candidate.destinationHubId)}`
-                                      : candidate.deliveryMode || 'BE route candidate'}</small>
-                                  </span>
-                                  <strong>{candidate.payloadKg !== undefined ? `${candidate.payloadKg.toFixed(2)} kg` : '— kg'}</strong>
-                                </label>
-                              ))}
-                            </div>
-                            {hasUnverifiedBundle && (
-                              <div className="mission-bundle-feedback is-error" role="alert">
-                                <strong>{bundledOrderIds.length} additional Order(s) selected – preview only.</strong>
-                                <span>BE has not provided route-aware validation of pickup/drop-off, payload and energy on each leg. Review and Assign are disabled for this bundle. No combined payload or energy estimate is assumed.</span>
-                                <ActionButton variant="secondary" onClick={() => updateBundledOrders([], false)}>
-                                  Continue with single order
-                                </ActionButton>
+                          <strong>{order.payloadKg.toFixed(2)} kg</strong>
+                        </div>
+                        <div className="mission-bundle-label-row mission-bundle-available-heading">
+                          <strong>Available orders</strong><span>Select up to 1 order</span>
+                        </div>
+                        <div className="mission-bundle-candidates" role="radiogroup" aria-label="Select one additional order across all relay hubs">
+                          {bundleRelayHubIds.map(hubId => {
+                            const candidates = bundleCandidates.filter(candidate => candidate.originHubId === hubId);
+                            if (!candidates.length) return null;
+                            return (
+                              <div className="mission-bundle-hub-group" key={hubId}>
+                                <div className="mission-bundle-hub-label">
+                                  <MapPin size={14} aria-hidden="true" /><strong>{hubName(hubId)}</strong><span>· Relay Hub</span>
+                                </div>
+                                {candidates.map(candidate => {
+                                  const isSelected = bundledOrderIds.includes(candidate.orderId);
+                                  const isSelectable = canSelectBundleCandidate(candidate);
+                                  return (
+                                    <label className={`mission-bundle-candidate${isSelected ? ' is-selected' : ''}${!isSelectable ? ' is-disabled' : ''}`} key={candidate.orderId}>
+                                      <input
+                                        type="radio"
+                                        name="mission-bundle-order"
+                                        checked={isSelected}
+                                        disabled={!isSelectable}
+                                        onChange={() => updateBundledOrders([candidate.orderId], true)}
+                                      />
+                                      <span className="mission-bundle-candidate-copy">
+                                        <strong>{candidate.orderId}</strong>
+                                        <small>{hubName(hubId)} → {destinationHubLabel}{candidate.deliveryMode ? ` · ${candidate.deliveryMode}` : ''}</small>
+                                        {!isSelectable && <small>Payload exceeds capacity or is unavailable.</small>}
+                                      </span>
+                                      <strong>{candidate.payloadKg !== undefined ? `${candidate.payloadKg.toFixed(2)} kg` : '— kg'}</strong>
+                                    </label>
+                                  );
+                                })}
                               </div>
-                            )}
-                            {!bundleSelectionAvailable && (
-                              <div className="mission-bundle-alert" role="alert">Candidate availability changed. Please reselect Orders for this route.</div>
-                            )}
-                          </div>
-                        )}
+                            );
+                          })}
+                        </div>
+                        <div className="mission-bundle-total">
+                          <span className="mission-bundle-candidate-copy">
+                            <strong>{1 + bundledOrderIds.length} {bundledOrderIds.length ? 'orders' : 'order'} selected</strong>
+                            <small>Total payload: {bundleDisplayPayload.toFixed(2)} kg</small>
+                          </span>
+                          {hasUnverifiedBundle && (
+                            <button type="button" className="mission-bundle-link mission-bundle-clear" onClick={() => updateBundledOrders([], true)}>Clear selection</button>
+                          )}
+                        </div>
+                        {!bundleSelectionAvailable && <div className="mission-bundle-alert" role="alert">Candidate availability changed. Clear the selection and select again.</div>}
                       </>
                     )}
-                  </>
+                  </div>
+                )}
+                {hasUnverifiedBundle && (
+                  <div className="mission-bundle-preview-note" role="status">
+                    <Info size={14} aria-hidden="true" />
+                    <span>Preview only. Clear the additional order to review and assign a single-order mission.</span>
+                    {!bundleEnabled && <button type="button" className="mission-bundle-link mission-bundle-clear" onClick={() => updateBundledOrders([], false)}>Clear selection</button>}
+                  </div>
                 )}
               </OperatorPanel>
             )}
