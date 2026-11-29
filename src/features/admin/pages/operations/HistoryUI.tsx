@@ -122,7 +122,7 @@ export function AssetHistoryLinks({ kind, id }: {
 }) { const location = useLocation(); const links: [
     string,
     string
-][] = [['Flight history', paths.missions], ['Battery swaps', paths.swaps], ...(kind === 'hub' ? [['Package handling', paths.packages] as [
+][] = [['Flight history', paths.missions], ['Battery history', paths.swaps], ...(kind === 'hub' ? [['Package handling', paths.packages] as [
             string,
             string
         ]] : []), ...(kind !== 'battery' ? [['Work orders', paths.maintenance] as [
