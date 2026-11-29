@@ -7,7 +7,8 @@ import { adminDisplayText } from '../../utils/adminDisplayText';
 import { listMissions, getMission, getCheckpoints, missionIncidents, fleetAlerts, fleetWorkOrders, packageIndex, isHistory, missionHubs, missionBatteries, orderProofHistory, batteryUsageHistory, workDetail, enrichWork, workEvidenceHistory, workEvidenceFromRecord, combineWorkEvidence, maintenanceDue, record, text, canonical, mergePresent, number, type HistoryMission, type HistoryEvent, type HistoryWork, type RecordData } from '../../api/adminHistoryApi';
 import { adminUsersApi } from '../../api/adminUsersApi';
 import { fleetUses, droneUses, groupUses, missionLegUses, missionImages, missionOrderImages, combineProof, getOrderDetail, getPackageHistoryRecord, orderMilestones, orderMissionIds, orderMissions, orderMissionImages, findOrderMissionIds, historyDrones, missionIndex, type BatteryUse, type BatteryGroup } from '../../api/adminOperationsHistoryData';
-import { hasReplayableFlightRecording, fetchFlightTelemetry, gpsDistanceKm } from '../../api/adminHistoryTelemetry';
+import { hasReplayableFlightRecording, fetchFlightTelemetry } from '../../api/adminHistoryTelemetry';
+import { recordedDistance, splitIncidentDescription } from './historyDetailPresentation';
 import { HistoryShell, HistoryTabs, HistoryTable, HistoryToolbar, useTableFilters, useHistoryFilters, useLoad, LoadState, ScopeFilters, Partial, Facts, Badge, dateText, pct, paths, detailPath, replayPath, useBack, useHubs, EvidenceViewer, EvidenceButton, Checklist, TableRow, TableCell } from './HistoryUI';
 const missionTabs: [
     string,
@@ -97,14 +98,22 @@ function flightDuration(m:HistoryMission){
 }
 function FlightDistance({mission:m}:{mission:HistoryMission}){
     const actual=number(m.raw,'actual_distance_km');
-    const gps=useLoad(`detail-gps-distance:${m.id}`,async()=>{
-        const points=await fetchFlightTelemetry(m.id);
-        const hasSegment=points.some((b,i)=>{const a=points[i-1];if(!a||a.latitude==null||a.longitude==null||b.latitude==null||b.longitude==null)return false;const gap=Date.parse(b.recordedAt)-Date.parse(a.recordedAt);return gap>0&&gap<=30000;});
-        return hasSegment?gpsDistanceKm(points):undefined;
-    },actual===undefined&&isHistory(m));
-    if(actual!==undefined)return <>{actual} km</>;
+    const hasActual=actual!==undefined&&actual>=0;
+    const gps=useLoad(`detail-gps-distance:${m.id}:${m.flightId||''}:${m.arrived}`,async()=>{
+        // Flight detail can contain a small sample of telemetry_logs. Prefer the
+        // full recording; use the embedded sample only if it cannot be read.
+        const embedded=Array.isArray(m.raw.telemetry_logs)?m.raw.telemetry_logs:[];
+        try {
+            const points=await fetchFlightTelemetry(m.id);
+            const distance=recordedDistance(points.map(p=>p.raw));
+            if(distance)return distance;
+        } catch { /* Fall back to recorded samples, not the scheduled route. */ }
+        return recordedDistance(embedded,true);
+    },!hasActual&&isHistory(m));
+    if(hasActual)return <>{actual} km</>;
     if(gps.loading&&isHistory(m))return <>Loading…</>;
-    return gps.data!==undefined?<span title="Distance of recorded GPS segments only; missing telemetry may reduce the total">{gps.data.toFixed(2)} km (GPS)</span>:<>—</>;
+    if(gps.data)return <span title={gps.data.estimated?'Estimated from recorded GPS samples; unrecorded movement is unknown. This is not the planned route distance.':'Sum of recorded GPS segments; accuracy depends on telemetry coverage.'}>{gps.data.km.toFixed(2)} km ({gps.data.estimated?'GPS est.':'GPS'})</span>;
+    return <span title="No actual distance or at least two valid GPS fixes available">—</span>;
 }
 export function AdminPackageHistoryPage(){
     const filters=useHistoryFilters(),{p}=filters,f=useTableFilters(),loc=useLocation(),back=useBack(''),{hubs,name}=useHubs();
@@ -185,9 +194,7 @@ export function AdminWorkOrderDetailPage() {
     const firstPhoto=allEvidence[0];
     const hasChecklist=(value:unknown)=>Array.isArray(value)?value.length>0:Object.keys(record(value)).length>0;
     const inspection = [audit.inspection_items,r.inspection_items_json,r.inspection_items,r.checklist,r.inspection_checklist].find(hasChecklist);
-    const description=adminDisplayText(text(related,'description','message'))
-        .replace(/[^\S\r\n]+(?=(?:Drone|Defect Type|Location|Landing Hub|Weather(?: \([^)]*\))?|Inspection Checklist):)/g,'\n')
-        .replace(/[^\S\r\n]+(?=✓)/g,'\n');
+    const description=splitIncidentDescription(adminDisplayText(text(related,'description','message')));
     return <HistoryShell title="Work Order Details" back={back} refresh={()=>{q.reload();recordedEvidence.reload();}}>
         <LoadState {...q} label="Loading work order…"/>
         <Partial partial={w?.supplementalIncomplete}/>
@@ -204,7 +211,10 @@ export function AdminWorkOrderDetailPage() {
             </OperatorPanel>
             {(incident || text(related, 'id', 'incident_id') || canonical(w.source) === 'INCIDENT' || mission) && <OperatorPanel title="Related Incident">
                 <Facts values={[["Incident ID", incident || text(related, 'id', 'incident_id')], ["Maintenance alert", text(r, 'alert_id', 'maintenance_alert_id')], ["Mission", mission ? <Link className="ah-id" to={detailPath('missions', mission)} state={{ back: loc.pathname + loc.search }}>{mission}</Link> : '—']]}/>
-                <div className="ah-work-incident-description"><div className="ah-muted">Description</div><p className="ah-text">{description}</p></div>
+                <div className={`ah-work-incident-description${description.checklist?' ah-work-incident-split':''}`}>
+                    <div><div className="ah-muted">Description</div><p className="ah-text">{description.details||'—'}</p></div>
+                    {description.checklist&&<div className="ah-work-incident-checklist"><div className="ah-muted">Inspection Checklist</div><ul>{description.checklist.split('\n').filter(line=>line.trim()).map((line,i)=><li key={i}>{line}</li>)}</ul></div>}
+                </div>
             </OperatorPanel>}
             <OperatorPanel title="Inspection"><Checklist value={inspection}/>{!inspection && <p className="ah-muted">No inspection checklist recorded.</p>}</OperatorPanel>
             <OperatorPanel title="Diagnosis & Corrective Action"><div className="ah-detail-grid">{[['Reported issue', w.issue], ['Diagnosis', text(r, 'diagnosis')], ['Corrective action', text(r, 'action_taken', 'corrective_action')], ['Resulting drone status', text(r, 'resulting_drone_status', 'resulting_status', 'drone_status_after')]].map(([label, value]) => <div key={label}><h3>{label}</h3><p className="ah-text">{adminDisplayText(value)}</p></div>)}</div></OperatorPanel>
