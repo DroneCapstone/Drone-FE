@@ -377,12 +377,8 @@ export function CreateMissionPage() {
   } = usePostAnalyzeBundleCandidatesQuery(
     order?.id ?? '', selectedDroneId, postAnalyzeRoute?.id ?? '', canLookForPostAnalyzeCandidates,
   );
-  // Keep primary route discovery unchanged. Reanalyze only the selected real bundle.
-  const bundledAnalysisQuery = useMissionPlanningAnalysisQuery(
-    step >= 3 && stateOrderId === orderId && routeSelectionConfirmed && order?.id === orderId && selectedDroneId && selectedBatteryId && bundledOrderIds.length === 1
-      ? { orderId: order.id, droneId: selectedDroneId, batteryId: selectedBatteryId, bundledOrderIds }
-      : null,
-  );
+  // The post-analyze candidate response already validates bundle energy on the confirmed route.
+  // Do not start another Analyze with only bundledOrderIds: that may evaluate a direct route.
   const createMissionMutation = useCreateMissionMutation();
   const resourceRecommendationMutation = useRecommendDispatchResourcesMutation();
 
@@ -758,9 +754,9 @@ export function CreateMissionPage() {
   const hasBundle = bundledOrderIds.length > 0;
   const routeCheckPending = routeSelectionConfirmed && (isBundleCandidatesLoading || isBundleCandidatesFetching || (!apiBundleCandidates && !bundleCandidatesError));
   const routeCheckComplete = routeSelectionConfirmed && Boolean(apiBundleCandidates) && !routeCheckPending && !bundleCandidatesError;
-  const verifiedRoute = routeSelectionConfirmed && bundleSelectionAvailable && !bundleCandidatesError && !bundledAnalysisQuery.error
-    ? verifiedBundleRoute(bundledAnalysisQuery.data, selectedRoute, selectedBundleCandidate, order.payloadKg) : undefined;
-  const hasUnverifiedBundle = hasBundle && (!verifiedRoute || isBundleCandidatesFetching || bundledAnalysisQuery.isFetching);
+  const verifiedRoute = routeSelectionConfirmed && bundleSelectionAvailable && !bundleCandidatesError
+    ? verifiedBundleRoute(selectedRoute, selectedBundleCandidate, order.payloadKg) : undefined;
+  const hasUnverifiedBundle = hasBundle && (!verifiedRoute || isBundleCandidatesFetching);
   const bundleDisplayPayload = order.payloadKg + (selectedBundleCandidate?.payloadKg ?? 0);
   const reviewRoute = hasBundle ? verifiedRoute : selectedRoute;
   const reviewTiming = reviewRoute ? calculateRouteTiming(order, reviewRoute) : undefined;
@@ -1037,13 +1033,11 @@ export function CreateMissionPage() {
 
       let assignmentRoute = currentRoute;
       if (hasBundle) {
-        const [freshCandidates, freshBundleAnalysis] = await Promise.all([
-          refetchBundleCandidates(), bundledAnalysisQuery.refetch(),
-        ]);
+        const freshCandidates = await refetchBundleCandidates();
         const candidate = freshCandidates.data?.candidates.find(item => item.orderId === bundledOrderIds[0]);
         const relayIds = getRouteRelayHubIds(currentRoute, freshPlanningOriginHubId, latestOrder.data.destinationHubId);
-        const freshVerified = verifiedBundleRoute(freshBundleAnalysis.data, currentRoute, candidate, latestOrder.data.payloadKg);
-        if (bundledOrderIds.length !== 1 || freshCandidates.error || freshBundleAnalysis.error || !candidate ||
+        const freshVerified = verifiedBundleRoute(currentRoute, candidate, latestOrder.data.payloadKg);
+        if (bundledOrderIds.length !== 1 || freshCandidates.error || !candidate ||
           !isEligibleRelayBundle(candidate, order.id, relayIds, latestOrder.data.destinationHubId, latestOrder.data.payloadKg, freshDrone.maxPayloadKg) ||
           !freshVerified || !routeMatchesPlanningOrigin(latestOrder.data, freshVerified, freshPlanningOriginHubId)) {
           setStep(3);
@@ -1590,11 +1584,11 @@ export function CreateMissionPage() {
                 {hasBundle && (
                   <div className="mission-bundle-preview-note" role="status">
                     <Info size={14} aria-hidden="true" />
-                    <span>{bundledAnalysisQuery.isFetching ? 'Verifying combined route and energy…' :
-                      hasUnverifiedBundle ? (bundledAnalysisQuery.error instanceof Error ? bundledAnalysisQuery.error.message :
+                    <span>{isBundleCandidatesFetching ? 'Verifying combined route and energy…' :
+                      hasUnverifiedBundle ? (bundleCandidatesError instanceof Error ? bundleCandidatesError.message :
                         'Combined route and per-leg payload could not be verified. Clear selection to continue with one order.') :
                         'Combined route verified. Updated flight estimates are shown in Review.'}</span>
-                    {hasUnverifiedBundle && !bundledAnalysisQuery.isFetching && <button type="button" className="mission-bundle-link" onClick={() => { void bundledAnalysisQuery.refetch(); void refetchBundleCandidates(); }}>Retry</button>}
+                    {hasUnverifiedBundle && !isBundleCandidatesFetching && <button type="button" className="mission-bundle-link" onClick={() => { void refetchBundleCandidates(); }}>Retry</button>}
                     {!bundleEnabled && <button type="button" className="mission-bundle-link mission-bundle-clear" onClick={() => updateBundledOrders([], false)}>Clear selection</button>}
                   </div>
                 )}
@@ -1677,7 +1671,7 @@ export function CreateMissionPage() {
             state instead of leaving an empty area above Back / Assign. */}
         {step === 4 && (!hasOrderHubs || !selectedDrone || !reviewRoute || !reviewTiming) && (
           <OperatorPanel title="Review & Assign">
-            {eligibleDronesError || planningAnalysisError || eligibleBatteriesError || (hasBundle && !bundledAnalysisQuery.isFetching) ? (
+            {eligibleDronesError || planningAnalysisError || eligibleBatteriesError || (hasBundle && !isBundleCandidatesFetching) ? (
               <div className="operator-empty-state">
                 <strong>Unable to restore mission review.</strong>
                 <p>Please return to route selection to verify the mission resources.</p>
