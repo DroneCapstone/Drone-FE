@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, History, Image, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, History, Image, ImageOff, RefreshCw, X } from 'lucide-react';
 import { AdminPageShell } from '../../components/AdminPageShell';
-import { AdminDialogContent } from '../../components/AdminDialogContent';
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AdminToolbar } from '../../components/AdminToolbar';
 import { AdminSelect } from '../../components/AdminSelect';
 import { AdminDateRangePicker, calendarDateKey } from '../../components/AdminDateRangePicker';
@@ -103,11 +103,59 @@ export function Facts({ values }: {
 export function Partial({ partial }: {
     partial?: boolean;
 }) { return partial ? <p className="ah-message" role="status">Some records could not be loaded. The results may be incomplete.</p> : null; }
-export function EvidenceViewer({ event, onClose }: {
-    event: HistoryEvent | null;
-    onClose: () => void;
-}) { const [index, setIndex] = useState(0); useEffect(() => setIndex(0), [event?.id]); const current = Math.min(index, Math.max(0, (event?.photos.length ?? 1) - 1)); return <Dialog open={!!event} onOpenChange={o => { if (!o)
-    onClose(); }}><AdminDialogContent className="ah-evidence-dialog" aria-describedby={undefined}>{event && <><header className="ah-evidence-head"><DialogTitle>Operation Evidence</DialogTitle><ActionButton variant="secondary" onClick={onClose} aria-label="Close"><X size={16}/></ActionButton></header><div className="ah-evidence-body"><strong>{event.stage}</strong>{event.photos.length ? <><div className="ah-photo" key={event.photos[current]}><img src={event.photos[current]} alt={`${event.stage} — photo ${current + 1}`} onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.parentElement?.classList.add('ah-photo-error'); }}/></div><div className="ah-photo-controls"><ActionButton variant="secondary" disabled={current === 0} onClick={() => setIndex(current - 1)} aria-label="Previous photo"><ChevronLeft size={16}/></ActionButton><span>{current + 1} / {event.photos.length}</span><ActionButton variant="secondary" disabled={current === event.photos.length - 1} onClick={() => setIndex(current + 1)} aria-label="Next photo"><ChevronRight size={16}/></ActionButton></div><div className="ah-thumbs">{event.photos.map((url, i) => <button key={url} aria-label={`Photo ${i + 1}`} aria-current={current === i ? 'true' : undefined} onClick={() => setIndex(i)}><img src={url} alt="" loading="lazy"/></button>)}</div></> : <div className="ah-empty">No photos recorded.</div>}<Facts values={[...(event.order?[["Order",event.order] as [string,ReactNode]]:[]), ...(event.workOrder?[["Work order",event.workOrder] as [string,ReactNode]]:[]), ["Mission", event.mission], ["Hub", event.hub], ["Recorded by", event.actor], ["Recorded at", dateText(event.at)], ["Note", event.note]]}/>{event.checklist != null && <Checklist value={event.checklist}/>}</div></>}</AdminDialogContent></Dialog>; }
+/** Keep load state local to the URL; never silently hide a failed image. */
+function EvidenceImage({ url, alt, thumbnail = false }: { url: string; alt: string; thumbnail?: boolean }) {
+    const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading');
+    const [attempt, setAttempt] = useState(0);
+    return <>
+        {state !== 'error' && <img key={attempt} src={url} alt={alt} loading="eager"
+            className={state === 'loading' ? 'ah-image-loading' : undefined}
+            onLoad={e => setState(e.currentTarget.naturalWidth > 0 ? 'loaded' : 'error')}
+            onError={() => setState('error')}/>}
+        {state === 'loading' && <span className="ah-image-state" role={thumbnail ? undefined : 'status'}>
+            <Image size={thumbnail ? 16 : 24}/>{!thumbnail && <span>Loading photo…</span>}
+        </span>}
+        {state === 'error' && <span className="ah-image-state" role={thumbnail ? undefined : 'status'}>
+            <ImageOff size={thumbnail ? 16 : 24}/>{!thumbnail && <><span>Image unavailable</span><small>Unable to load this proof image.</small>
+                <ActionButton variant="secondary" onClick={() => { setState('loading'); setAttempt(n => n + 1); }}>Retry</ActionButton></>}
+        </span>}
+    </>;
+}
+function EvidenceGallery({ event }: { event: HistoryEvent }) {
+    const [index, setIndex] = useState(0);
+    const current = Math.min(index, Math.max(0, event.photos.length - 1));
+    if (!event.photos.length) return <div className="ah-empty">No photos recorded.</div>;
+    return <>
+        <div className="ah-photo"><EvidenceImage key={event.photos[current]} url={event.photos[current]} alt={`${event.stage} — photo ${current + 1}`}/></div>
+        <div className="ah-photo-controls">
+            <ActionButton variant="secondary" disabled={current === 0} onClick={() => setIndex(current - 1)} aria-label="Previous photo"><ChevronLeft size={16}/></ActionButton>
+            <span>{current + 1} / {event.photos.length}</span>
+            <ActionButton variant="secondary" disabled={current === event.photos.length - 1} onClick={() => setIndex(current + 1)} aria-label="Next photo"><ChevronRight size={16}/></ActionButton>
+        </div>
+        <div className="ah-thumbs">{event.photos.map((url, i) => <button type="button" key={`${i}-${url}`} aria-label={`Photo ${i + 1}`} aria-current={current === i ? 'true' : undefined} onClick={() => setIndex(i)}>
+            <EvidenceImage key={url} url={url} alt="" thumbnail/>
+        </button>)}</div>
+    </>;
+}
+export function EvidenceViewer({ event, onClose }: { event: HistoryEvent | null; onClose: () => void }) {
+    return <Dialog open={!!event} onOpenChange={open => { if (!open) onClose(); }}>
+        <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="ah-evidence-overlay">
+                <DialogPrimitive.Content className="admin-dialog-typography ah-evidence-dialog" aria-describedby={undefined}>
+            {event && <>
+                <header className="ah-evidence-head"><DialogTitle>Operation Evidence</DialogTitle><ActionButton variant="secondary" onClick={onClose} aria-label="Close"><X size={16}/></ActionButton></header>
+                <div className="ah-evidence-body">
+                    <strong>{event.stage}</strong>
+                    <EvidenceGallery key={JSON.stringify([event.id, event.order, event.mission, event.stage, event.at])} event={event}/>
+                    <Facts values={[...(event.order ? [["Order", event.order] as [string, ReactNode]] : []), ...(event.workOrder ? [["Work order", event.workOrder] as [string, ReactNode]] : []), ["Mission", event.mission], ["Hub", event.hub], ["Recorded by", event.actor], ["Recorded at", dateText(event.at)], ["Note", event.note]]}/>
+                    {event.checklist != null && <Checklist value={event.checklist}/>}
+                </div>
+            </>}
+        </DialogPrimitive.Content>
+            </DialogPrimitive.Overlay>
+        </DialogPrimitive.Portal>
+    </Dialog>;
+}
 export function Checklist({ value }: {
     value: unknown;
 }) { const entries = Array.isArray(value) ? value : Object.entries(typeof value === 'object' && value ? value : {}).map(([label, status]) => ({ label, status })); return entries.length ? <div className="ah-checklist"><h3>Checklist</h3>{entries.map((entry, i) => { if (typeof entry === 'string')
