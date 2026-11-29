@@ -121,37 +121,40 @@ function EvidenceImage({ url, alt, thumbnail = false }: { url: string; alt: stri
         </span>}
     </>;
 }
-function EvidenceGallery({ event }: { event: HistoryEvent }) {
+function EvidenceGallery({ event, events }: { event: HistoryEvent; events?: HistoryEvent[] }) {
     const [index, setIndex] = useState(0);
-    const current = Math.min(index, Math.max(0, event.photos.length - 1));
-    if (!event.photos.length) return <div className="ah-empty">No photos recorded.</div>;
+    const photos = (events?.length ? events : [event]).flatMap(item => item.photos.map(url => ({url, item})));
+    const current = Math.min(index, Math.max(0, photos.length - 1));
+    const active = photos[current]?.item ?? event;
     return <>
-        <div className="ah-photo"><EvidenceImage key={event.photos[current]} url={event.photos[current]} alt={`${event.stage} — photo ${current + 1}`}/></div>
-        <div className="ah-photo-controls">
-            <ActionButton variant="secondary" disabled={current === 0} onClick={() => setIndex(current - 1)} aria-label="Previous photo"><ChevronLeft size={16}/></ActionButton>
-            <span>{current + 1} / {event.photos.length}</span>
-            <ActionButton variant="secondary" disabled={current === event.photos.length - 1} onClick={() => setIndex(current + 1)} aria-label="Next photo"><ChevronRight size={16}/></ActionButton>
-        </div>
-        <div className="ah-thumbs">{event.photos.map((url, i) => <button type="button" key={`${i}-${url}`} aria-label={`Photo ${i + 1}`} aria-current={current === i ? 'true' : undefined} onClick={() => setIndex(i)}>
-            <EvidenceImage key={url} url={url} alt="" thumbnail/>
-        </button>)}</div>
+        <strong>{active.stage}</strong>
+        {photos.length ? <>
+            <div className="ah-photo"><EvidenceImage key={photos[current].url} url={photos[current].url} alt={`${active.stage} — photo ${current + 1}`}/></div>
+            <div className="ah-photo-controls">
+                <ActionButton variant="secondary" disabled={current === 0} onClick={() => setIndex(current - 1)} aria-label="Previous photo"><ChevronLeft size={16}/></ActionButton>
+                <span>{current + 1} / {photos.length}</span>
+                <ActionButton variant="secondary" disabled={current === photos.length - 1} onClick={() => setIndex(current + 1)} aria-label="Next photo"><ChevronRight size={16}/></ActionButton>
+            </div>
+            <div className="ah-thumbs">{photos.map(({url,item}, i) => <button type="button" key={`${i}-${url}`} aria-label={`Photo ${i + 1}: ${item.stage}`} aria-current={current === i ? 'true' : undefined} onClick={() => setIndex(i)}>
+                <EvidenceImage key={url} url={url} alt="" thumbnail/>
+            </button>)}</div>
+        </> : <div className="ah-empty">No photos recorded.</div>}
+        <Facts values={[...(active.order ? [["Order", active.order] as [string, ReactNode]] : []), ...(active.workOrder ? [["Work order", active.workOrder] as [string, ReactNode]] : []), ["Mission", active.mission], ["Hub", active.hub], ["Recorded by", active.actor], ["Recorded at", dateText(active.at)], ["Note", active.note]]}/>
+        {active.checklist != null && <Checklist value={active.checklist}/>}
     </>;
 }
-export function EvidenceViewer({ event, onClose }: { event: HistoryEvent | null; onClose: () => void }) {
+export function EvidenceViewer({ event, events, onClose }: { event: HistoryEvent | null; events?: HistoryEvent[]; onClose: () => void }) {
     return <Dialog open={!!event} onOpenChange={open => { if (!open) onClose(); }}>
         <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="ah-evidence-overlay">
                 <DialogPrimitive.Content className="admin-dialog-typography ah-evidence-dialog" aria-describedby={undefined}>
-            {event && <>
-                <header className="ah-evidence-head"><DialogTitle>Operation Evidence</DialogTitle><ActionButton variant="secondary" onClick={onClose} aria-label="Close"><X size={16}/></ActionButton></header>
-                <div className="ah-evidence-body">
-                    <strong>{event.stage}</strong>
-                    <EvidenceGallery key={JSON.stringify([event.id, event.order, event.mission, event.stage, event.at])} event={event}/>
-                    <Facts values={[...(event.order ? [["Order", event.order] as [string, ReactNode]] : []), ...(event.workOrder ? [["Work order", event.workOrder] as [string, ReactNode]] : []), ["Mission", event.mission], ["Hub", event.hub], ["Recorded by", event.actor], ["Recorded at", dateText(event.at)], ["Note", event.note]]}/>
-                    {event.checklist != null && <Checklist value={event.checklist}/>}
-                </div>
-            </>}
-        </DialogPrimitive.Content>
+                    {event && <>
+                        <header className="ah-evidence-head"><DialogTitle>Operation Evidence</DialogTitle><ActionButton variant="secondary" onClick={onClose} aria-label="Close"><X size={16}/></ActionButton></header>
+                        <div className="ah-evidence-body">
+                            <EvidenceGallery key={JSON.stringify([event.id, event.order, event.mission, event.stage, event.at])} event={event} events={events}/>
+                        </div>
+                    </>}
+                </DialogPrimitive.Content>
             </DialogPrimitive.Overlay>
         </DialogPrimitive.Portal>
     </Dialog>;
@@ -160,10 +163,11 @@ export function Checklist({ value }: {
     value: unknown;
 }) { const entries = Array.isArray(value) ? value : Object.entries(typeof value === 'object' && value ? value : {}).map(([label, status]) => ({ label, status })); return entries.length ? <div className="ah-checklist"><h3>Checklist</h3>{entries.map((entry, i) => { if (typeof entry === 'string')
     return <div key={i}>{entry}</div>; const r = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>; const label = r.item_name ?? r.label ?? r.name ?? r.item ?? r.check ?? r.description; const status = r.is_completed ?? r.status ?? r.checked ?? r.completed ?? r.passed; return typeof label === 'string' ? <div key={i}><span>{label}</span><span>{typeof status === 'boolean' ? (status ? 'Checked' : 'Not checked') : typeof status === 'string' ? status : '—'}</span></div> : null; })}</div> : null; }
-export function EvidenceButton({ event, onClick }: {
+export function EvidenceButton({ event, onClick, label }: {
     event: HistoryEvent;
     onClick: () => void;
-}) { return <ActionButton variant="secondary" onClick={onClick}><Image size={14}/>{event.photos.length ? `${event.photos.length} photo${event.photos.length === 1 ? '' : 's'}` : 'View evidence'}</ActionButton>; }
+    label?: string;
+}) { return <ActionButton variant="secondary" onClick={onClick}><Image size={14}/>{label ?? (event.photos.length ? `${event.photos.length} photo${event.photos.length === 1 ? '' : 's'}` : 'View evidence')}</ActionButton>; }
 export function AssetHistoryLinks({ kind, id }: {
     kind: 'drone' | 'hub' | 'battery';
     id: string;

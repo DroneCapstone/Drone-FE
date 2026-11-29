@@ -367,24 +367,54 @@ export async function workDetail(id: string): Promise<HistoryWork & { supplement
 }
 export async function maintenanceDue() { const result = await adminOperationsApi.maintenanceDue(); return rows(result, ['drones']).map(record); }
 
+/** Map only photo-level metadata. Work-order completion is not a photo timestamp. */
+export function workEvidenceFromRecord(id: string, source: RecordData): HistoryEvent[] {
+    const items: HistoryEvent[] = [];
+    const labels: Record<string,string> = { BEFORE:'Before maintenance', DURING:'During maintenance', AFTER:'After maintenance', PARTS_REPLACED:'Replacement parts', INCIDENT_RECOVERY:'Recovery' };
+    function add(value: unknown, fallback: string) {
+        const r = typeof value === 'string' ? {proof_image_url:value} : record(value);
+        const photos = imageUrls(r);
+        if (!photos.length) return;
+        const stage = labels[canonical(text(r,'type','stage'))] || fallback;
+        items.push({id:items.length+1,workOrder:id,order:'',mission:text(r,'mission_id')||text(source,'mission_id'),drone:text(r,'drone_id')||text(source,'drone_id'),hub:text(r,'hub_id')||text(source,'hub_id'),actor:text(r,'technician_name','technician_id')||text(source,'technician_name','technician_id'),at:validTime(text(r,'recorded_at','timestamp')),stage,photos,checklist:null,note:text(r,'description','note'),details:r});
+    }
+    for(const key of ['proof_images','proof_images_json']) {
+        const list=source[key]; if(Array.isArray(list))for(const item of list)add(item,'Maintenance evidence');
+    }
+    for(const key of ['parts_replaced_images','parts_replaced_proof_json']) {
+        const list=source[key]; if(Array.isArray(list))for(const item of list)add(item,'Replacement parts');
+    }
+    for(const [key,label] of [['before','Before maintenance'],['during','During maintenance'],['after','After maintenance']]) {
+        const list=source[`${key}_photo_urls`]??source[`${key}_photos`];
+        if(Array.isArray(list))for(const item of list)add(item,label);
+    }
+    // Older responses can provide only a URL; use explicit photo metadata if present.
+    add({proof_image_url:source.proof_image_url,photo_url:source.photo_url,image_url:source.image_url,photo_urls:source.photo_urls,proof_image_urls:source.proof_image_urls,recorded_at:source.proof_image_recorded_at,description:source.proof_image_description,note:source.proof_image_note},'Maintenance evidence');
+    add({proof_image_url:source.parts_replaced_proof_url,recorded_at:source.parts_replaced_proof_recorded_at,description:source.parts_replaced_proof_description,note:source.parts_replaced_proof_note},'Replacement parts');
+    // When included in a response, match inspection logs to this exact work order and photo.
+    for(const entry of Array.isArray(source.activity_logs)?source.activity_logs:[]) {
+        const log=record(entry), details=record(log.details_json??log.details);
+        if(text(details,'work_order_id')!==id)continue;
+        const metadata={recorded_at:text(details,'recorded_at','timestamp')||text(log,'created_at'),note:text(details,'note','proof_image_note'),description:text(details,'proof_image_description'),technician_id:text(details,'technician_id'),technician_name:text(details,'technician_name'),hub_id:text(details,'hub_id'),mission_id:text(details,'mission_id')};
+        add({...metadata,proof_image_url:details.proof_image_url},'Maintenance evidence');
+        add({...metadata,proof_image_url:details.parts_replaced_proof_url,note:text(details,'parts_replaced_proof_note'),description:text(details,'parts_replaced_proof_description')},'Replacement parts');
+    }
+    return items;
+}
+/** Deduplicate by exact URL while preserving each image's own metadata. */
+export function combineWorkEvidence(...sources: HistoryEvent[][]): HistoryEvent[] {
+    const byUrl=new Map<string,HistoryEvent>();
+    for(const event of sources.flat())for(const url of event.photos){
+        const old=byUrl.get(url);
+        if(!old){byUrl.set(url,{...event,photos:[url]});continue;}
+        byUrl.set(url,{...old,at:old.at||event.at,note:old.note||event.note,actor:old.actor||event.actor,hub:old.hub||event.hub,mission:old.mission||event.mission,stage:old.stage==='Maintenance evidence'?event.stage:old.stage,details:mergeWorkFields(event.details,old.details)});
+    }
+    return [...byUrl.values()].map((event,i)=>({...event,id:i+1}));
+}
 /** Dedicated audit endpoint: single-image fields and typed proof arrays are both supported. */
 export async function workEvidenceHistory(id: string): Promise<ReadWindow<HistoryEvent> & { audit: RecordData }> {
     const audit = unwrap(await adminRequest<unknown>(`/admin/fleet/work-orders/${encodeURIComponent(id)}/proof-images`));
-    if (!Object.keys(audit).some(k=>['work_order_id','proof_images','parts_replaced_images','proof_image_url','parts_replaced_proof_url','inspection_items','status_logs'].includes(k))) throw new Error('Unable to read work order evidence.');
+    if (!Object.keys(audit).some(k=>['work_order_id','proof_images','proof_images_json','parts_replaced_images','parts_replaced_proof_json','proof_image_url','parts_replaced_proof_url','inspection_items','status_logs'].includes(k))) throw new Error('Unable to read work order evidence.');
     if (text(audit,'work_order_id') && text(audit,'work_order_id') !== id) throw new Error('Work order identifier does not match.');
-    const items: HistoryEvent[] = [];
-    const labels: Record<string,string> = { BEFORE:'Before maintenance', DURING:'During maintenance', AFTER:'After maintenance', PARTS_REPLACED:'Replacement parts', INCIDENT_RECOVERY:'Recovery' };
-    function add(v: unknown, fallback: string) {
-        const r = typeof v === 'string' ? {proof_image_url:v} : record(v);
-        const photos = imageUrls(r);
-        if (!photos.length) return;
-        const type = canonical(text(r,'type','stage'));
-        const stage = labels[type] || fallback;
-        items.push({id:items.length+1,workOrder:id,order:'',mission:text(r,'mission_id'),drone:text(audit,'drone_id'),hub:text(r,'hub_id')||text(audit,'hub_id'),actor:text(r,'technician_name','technician_id')||text(audit,'technician_name','technician_id'),at:validTime(text(r,'recorded_at','timestamp')),stage,photos,checklist:null,note:text(r,'description','note'),details:r});
-    }
-    for (const v of Array.isArray(audit.proof_images) ? audit.proof_images : []) add(v,'Maintenance evidence');
-    for (const v of Array.isArray(audit.parts_replaced_images) ? audit.parts_replaced_images : []) add(v,'Replacement parts');
-    if (!items.some(e=>e.stage!=='Replacement parts')) add(audit.proof_image_url,'Maintenance evidence');
-    if (!items.some(e=>e.stage==='Replacement parts')) add(audit.parts_replaced_proof_url,'Replacement parts');
-    return {items,partial:false,audit};
+    return {items:combineWorkEvidence(workEvidenceFromRecord(id,audit)),partial:false,audit};
 }

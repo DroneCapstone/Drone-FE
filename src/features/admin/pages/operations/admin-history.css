@@ -59,3 +59,11 @@
 .admin-workspace .ah-package-mission{padding:16px 0;border-bottom:1px solid var(--border)}.admin-workspace .ah-package-mission:last-child{border-bottom:0}
 .admin-workspace .ah-package-mission-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
 .admin-workspace #ah-battery-history{scroll-margin-top:84px;min-width:0}
+
+/* Work Order Details only: keep all evidence in the header gallery. */
+.admin-workspace .ah-work-order-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.admin-workspace .ah-work-order-actions button{white-space:nowrap}
+.admin-workspace .ah-work-order-evidence-state{margin-top:12px}
+.admin-workspace .ah-work-incident-description{margin-top:16px;min-width:0;width:100%}
+.admin-workspace .ah-work-incident-description .ah-muted{margin-bottom:5px}
+.admin-workspace .ah-work-incident-description .ah-text{font-size:13px;font-weight:400;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}

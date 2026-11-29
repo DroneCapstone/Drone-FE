@@ -4,7 +4,7 @@ import { Play } from 'lucide-react';
 import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorPanel } from '../../../operator/components/OperatorPanel';
 import { adminDisplayText } from '../../utils/adminDisplayText';
-import { listMissions, getMission, getCheckpoints, missionIncidents, fleetAlerts, fleetWorkOrders, packageIndex, isHistory, missionHubs, missionBatteries, orderProofHistory, batteryUsageHistory, workDetail, enrichWork, workEvidenceHistory, maintenanceDue, imageUrls, record, text, canonical, type HistoryMission, type HistoryEvent, type HistoryWork, type RecordData } from '../../api/adminHistoryApi';
+import { listMissions, getMission, getCheckpoints, missionIncidents, fleetAlerts, fleetWorkOrders, packageIndex, isHistory, missionHubs, missionBatteries, orderProofHistory, batteryUsageHistory, workDetail, enrichWork, workEvidenceHistory, workEvidenceFromRecord, combineWorkEvidence, maintenanceDue, record, text, canonical, type HistoryMission, type HistoryEvent, type HistoryWork, type RecordData } from '../../api/adminHistoryApi';
 import { adminUsersApi } from '../../api/adminUsersApi';
 import { fleetUses, droneUses, groupUses, missionLegUses, missionImages, missionOrderImages, combineProof, getOrderDetail, orderMissionIds, orderMissions, orderMissionImages, findOrderMissionIds, historyDrones, missionIndex, type BatteryUse, type BatteryGroup } from '../../api/adminOperationsHistoryData';
 import { hasReplayableFlightRecording } from '../../api/adminHistoryTelemetry';
@@ -152,25 +152,41 @@ export function AdminWorkOrderDetailPage() {
     const technicians=useTechnicians();
     const mission = text(r, 'mission_id'), incident = text(r, 'incident_id'), related = record(r.incident ?? r.related_incident);
     const audit = recordedEvidence.data?.audit ?? {};
-    const hubLabel=text(r,'hub_name')||name(w?.hub??text(audit,'hub_id'));
+    const hubLabel=text(r,'hub_name')||name(w?.hub||text(audit,'hub_id'));
     const actorId=text(r,'technician_id','assigned_to'), actorName=text(r,'technician_name','assigned_technician_name');
-    const evidence: HistoryEvent[] = [];
-    if(w) {
-        const add=(stage:string, urls:string[])=>{
-            if(urls.length)evidence.push({id:-evidence.length-1,workOrder:w.id,order:'',mission,drone:w.drone,hub:w.hub,actor:actorName||actorId,at:'',stage,photos:urls,checklist:null,note:'',details:{technician_id:actorId,technician_name:actorName}});
-        };
-        add('Before maintenance',imageUrls({photo_urls:r.before_photo_urls??r.before_photos}));
-        add('During maintenance',imageUrls({photo_urls:r.during_photo_urls??r.during_photos}));
-        add('After maintenance',imageUrls({photo_urls:r.after_photo_urls??r.after_photos}));
-        add('Maintenance evidence',imageUrls(r));
-        add('Replacement parts',imageUrls({proof_image_url:r.parts_replaced_proof_url}));
-    }
-    const official = recordedEvidence.data?.items ?? [];
-    const seen = new Set(official.flatMap(e=>e.photos));
-    const allEvidence = [...official];
-    for(const e of evidence){const photos=e.photos.filter(url=>!seen.has(url));if(photos.length){photos.forEach(url=>seen.add(url));allEvidence.push({...e,photos});}}
+    const allEvidence = combineWorkEvidence(recordedEvidence.data?.items ?? [], w ? workEvidenceFromRecord(w.id,r) : []).map(e => ({
+        ...e,workOrder:w?.code||e.workOrder,mission:e.mission||mission,
+        hub:e.hub&&e.hub!==w?.hub?name(e.hub):hubLabel,
+        actor:technicians.name(text(e.details,'technician_id')||e.actor||actorId,text(e.details,'technician_name')||(!e.actor||e.actor===actorName?actorName:''))
+    }));
+    const firstPhoto=allEvidence[0];
     const hasChecklist=(value:unknown)=>Array.isArray(value)?value.length>0:Object.keys(record(value)).length>0;
     const inspection = [audit.inspection_items,r.inspection_items_json,r.inspection_items,r.checklist,r.inspection_checklist].find(hasChecklist);
-    const statusLogs = [audit.status_logs,r.status_logs_json].find(v=>Array.isArray(v)&&v.length>0);
-    return <HistoryShell title="Work Order Details" back={back} refresh={()=>{q.reload();recordedEvidence.reload();}}><LoadState {...q} label="Loading work order…"/><Partial partial={w?.supplementalIncomplete}/>{w && <><OperatorPanel title={w.code} action={<Badge value={w.status}/>}><Facts values={[["Drone", assetLink('drones', w.drone)], ["Hub", w.hub?assetLink('hubs', w.hub, hubLabel):hubLabel], ["Technician", technicians.name(text(r,'technician_id','assigned_to'),text(r,'technician_name','assigned_technician_name'))], ["Source", w.source], ["Created at", dateText(text(r, 'created_at'))], ["Completed at", dateText(text(r, 'completed_at', 'resolved_at'))]]}/></OperatorPanel>{(incident || text(related, 'id', 'incident_id') || canonical(w.source) === 'INCIDENT' || mission) && <OperatorPanel title="Related Incident"><Facts values={[["Incident ID", incident || text(related, 'id', 'incident_id')], ["Maintenance alert", text(r, 'alert_id', 'maintenance_alert_id')], ["Mission", mission ? <Link className="ah-id" to={detailPath('missions', mission)} state={{ back: loc.pathname + loc.search }}>{mission}</Link> : '—'], ["Description", adminDisplayText(text(related, 'description', 'message'))]]}/></OperatorPanel>}<OperatorPanel title="Inspection"><Checklist value={inspection}/>{!inspection && <p className="ah-muted">No inspection checklist recorded.</p>}</OperatorPanel><OperatorPanel title="Diagnosis & Corrective Action"><div className="ah-detail-grid">{[['Reported issue', w.issue], ['Diagnosis', text(r, 'diagnosis')], ['Corrective action', text(r, 'action_taken', 'corrective_action')], ['Resulting drone status', text(r, 'resulting_drone_status', 'resulting_status', 'drone_status_after')]].map(([label, value]) => <div key={label}><h3>{label}</h3><p className="ah-text">{adminDisplayText(value)}</p></div>)}</div></OperatorPanel><OperatorPanel title="Maintenance Evidence">{recordedEvidence.error&&allEvidence.length?<div className="ah-message" role="status">Full maintenance audit trail unavailable. Showing recorded Work Order photos. <button type="button" className="text-button" onClick={recordedEvidence.reload}>Retry</button></div>:<LoadState {...recordedEvidence}/>}<Partial partial={recordedEvidence.data?.partial}/>{allEvidence.length ? allEvidence.map(e => <div key={e.id} className="ah-event"><strong>{e.stage}</strong><span /><EvidenceButton event={e} onClick={() => setSelected({...e,mission:e.mission||mission,hub:e.hub&&e.hub!==w.hub?name(e.hub):hubLabel,actor:technicians.name(text(e.details,'technician_id')||e.actor||actorId,text(e.details,'technician_name')||(!e.actor?actorName:e.actor===actorName?actorName:''))})}/></div>) : !recordedEvidence.loading&&!recordedEvidence.error?<p className="ah-empty">No maintenance photos recorded.</p>:null}</OperatorPanel>{Array.isArray(statusLogs) && statusLogs.length > 0 && <OperatorPanel title="Status History">{statusLogs.map((v,i)=>{const entry=record(v);return <div className="ah-event" key={i}><span>{dateText(text(entry,'changed_at'))}</span><div><strong>{text(entry,'old_status') || '—'} → {text(entry,'new_status') || '—'}</strong><small>{adminDisplayText(text(entry,'reason'))}</small></div><span>{text(entry,'changed_by') || '—'}</span></div>;})}</OperatorPanel>}<OperatorPanel title="Replacement Parts">{Array.isArray(r.parts_used ?? r.replacement_parts) && ((r.parts_used ?? r.replacement_parts) as unknown[]).length ? ((r.parts_used ?? r.replacement_parts) as unknown[]).map((part, i) => { const p = record(part); return <div className="ah-event" key={i}><strong>{text(p, 'part_name', 'name', 'part_category_id') || '—'}</strong><span /><span>{text(p, 'quantity', 'quantity_used') || '—'}</span></div>; }) : <p className="ah-empty">No replacement parts recorded.</p>}</OperatorPanel></>}<EvidenceViewer event={selected} onClose={() => setSelected(null)}/></HistoryShell>;
+    const description=adminDisplayText(text(related,'description','message'))
+        .replace(/[^\S\r\n]+(?=(?:Drone|Defect Type|Location|Landing Hub|Weather(?: \([^)]*\))?|Inspection Checklist):)/g,'\n')
+        .replace(/[^\S\r\n]+(?=✓)/g,'\n');
+    return <HistoryShell title="Work Order Details" back={back} refresh={()=>{q.reload();recordedEvidence.reload();}}>
+        <LoadState {...q} label="Loading work order…"/>
+        <Partial partial={w?.supplementalIncomplete}/>
+        {w && <>
+            <OperatorPanel title={w.code} action={<div className="ah-work-order-actions">
+                {firstPhoto && <EvidenceButton event={firstPhoto} label="View" onClick={()=>setSelected(firstPhoto)}/>}
+                <Badge value={w.status}/>
+            </div>}>
+                <Facts values={[["Drone", assetLink('drones', w.drone)], ["Hub", w.hub?assetLink('hubs', w.hub, hubLabel):hubLabel], ["Technician", technicians.name(actorId,actorName)], ["Source", w.source], ["Created at", dateText(text(r, 'created_at'))], ["Completed at", dateText(text(r, 'completed_at', 'resolved_at'))]]}/>
+                {recordedEvidence.loading && !firstPhoto && <p className="ah-muted ah-work-order-evidence-state">Loading maintenance photos…</p>}
+                {recordedEvidence.error && <div className="ah-message ah-work-order-evidence-state" role="status">{firstPhoto?'Full maintenance audit trail unavailable. Showing recorded Work Order photos.':'Maintenance photos unavailable.'} <button type="button" className="text-button" onClick={recordedEvidence.reload}>Retry</button></div>}
+                {!recordedEvidence.loading&&!recordedEvidence.error&&!firstPhoto&&<p className="ah-muted ah-work-order-evidence-state">No maintenance photos recorded.</p>}
+                <Partial partial={recordedEvidence.data?.partial}/>
+            </OperatorPanel>
+            {(incident || text(related, 'id', 'incident_id') || canonical(w.source) === 'INCIDENT' || mission) && <OperatorPanel title="Related Incident">
+                <Facts values={[["Incident ID", incident || text(related, 'id', 'incident_id')], ["Maintenance alert", text(r, 'alert_id', 'maintenance_alert_id')], ["Mission", mission ? <Link className="ah-id" to={detailPath('missions', mission)} state={{ back: loc.pathname + loc.search }}>{mission}</Link> : '—']]}/>
+                <div className="ah-work-incident-description"><div className="ah-muted">Description</div><p className="ah-text">{description}</p></div>
+            </OperatorPanel>}
+            <OperatorPanel title="Inspection"><Checklist value={inspection}/>{!inspection && <p className="ah-muted">No inspection checklist recorded.</p>}</OperatorPanel>
+            <OperatorPanel title="Diagnosis & Corrective Action"><div className="ah-detail-grid">{[['Reported issue', w.issue], ['Diagnosis', text(r, 'diagnosis')], ['Corrective action', text(r, 'action_taken', 'corrective_action')], ['Resulting drone status', text(r, 'resulting_drone_status', 'resulting_status', 'drone_status_after')]].map(([label, value]) => <div key={label}><h3>{label}</h3><p className="ah-text">{adminDisplayText(value)}</p></div>)}</div></OperatorPanel>
+            <OperatorPanel title="Replacement Parts">{Array.isArray(r.parts_used ?? r.replacement_parts) && ((r.parts_used ?? r.replacement_parts) as unknown[]).length ? ((r.parts_used ?? r.replacement_parts) as unknown[]).map((part, i) => { const p = record(part); return <div className="ah-event" key={i}><strong>{text(p, 'part_name', 'name', 'part_category_id') || '—'}</strong><span /><span>{text(p, 'quantity', 'quantity_used') || '—'}</span></div>; }) : <p className="ah-empty">No replacement parts recorded.</p>}</OperatorPanel>
+        </>}
+        <EvidenceViewer event={selected} events={allEvidence} onClose={()=>setSelected(null)}/>
+    </HistoryShell>;
 }
