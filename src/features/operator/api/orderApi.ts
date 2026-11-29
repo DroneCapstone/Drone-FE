@@ -54,6 +54,8 @@ interface BackendOrderHub {
 
 export interface BackendOperatorOrder {
   id: string;
+  mission_id?: string | null;
+  missionId?: string | null;
   customer_id: string;
   package_label: string;
   package_type: string;
@@ -100,6 +102,13 @@ export interface ListOperatorOrdersParams {
   status?: BackendOrderStatus;
 }
 
+interface BackendEligibleDronesHub {
+  id: string | number;
+  name: string;
+  totalDrones: number;
+  availableDrones: number;
+}
+
 interface BackendEligibleDrone {
   id?: string | number;
   drone_id?: string | number;
@@ -120,6 +129,12 @@ interface BackendEligibleDrone {
   required_battery_model?: string | null;
   requiredBatteryModel?: string | null;
   compatible_battery_models?: string[];
+}
+
+interface BackendEligibleDronesResponse {
+  hub?: Partial<BackendEligibleDronesHub>;
+  drones?: BackendEligibleDrone[];
+  data?: BackendEligibleDrone[] | { drones?: BackendEligibleDrone[]; hub?: Partial<BackendEligibleDronesHub> };
 }
 
 export interface EligibleDronesResult {
@@ -302,6 +317,7 @@ function toOperatorOrder(raw: BackendOperatorOrder): Order {
 
   return {
     id: String(raw.id),
+    missionId: (raw.mission_id ?? raw.missionId)?.trim() || undefined,
     customerName: raw.customer_name?.trim() || String(raw.customer_id ?? '—'),
     customerPhone: raw.customer_phone?.trim() || '—',
     packageLabel: raw.package_label || '—',
@@ -371,6 +387,7 @@ export async function getOperatorOrderApi(orderId: string): Promise<Order> {
     if (!matchingListOrder) return detail;
     return {
       ...detail,
+      missionId: detail.missionId ?? matchingListOrder.missionId,
       planningState: detail.planningState ?? matchingListOrder.planningState,
       planningStateLabel: detail.planningStateLabel ?? matchingListOrder.planningStateLabel,
       canCreateMission: detail.canCreateMission ?? matchingListOrder.canCreateMission,

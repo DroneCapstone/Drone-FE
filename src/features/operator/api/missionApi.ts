@@ -509,6 +509,7 @@ function mapMission(raw: unknown): Mission {
 
   return {
     id, orderId,
+    isBundled: pickOptionalBoolean(record, ['is_bundled', 'isBundled']),
     bundledOrderIds: pickArray(record, ['bundled_order_ids', 'bundledOrderIds'])
       .filter((item): item is string => typeof item === 'string' && item.trim().length > 0 && item !== orderId),
     totalOrdersCount: pickOptionalNumber(record, ['total_orders_count', 'totalOrdersCount']),
@@ -1341,7 +1342,7 @@ export async function analyzeMissionPlanningApi(
 
   const rawBundleIds = root.bundledOrderIds ?? root.bundled_order_ids;
   const analyzedBundleIds = Array.isArray(rawBundleIds)
-    ? rawBundleIds.filter((id): id is string => typeof id === 'string')
+    ? rawBundleIds.filter((id): id is string => typeof id === 'string' && id !== input.orderId)
     : undefined;
   const analyzedTotalPayloadKg = pickOptionalNumber(root, ['totalPayloadKg', 'total_payload_kg']);
   if (input.bundledOrderIds?.length) {
@@ -1368,6 +1369,9 @@ export async function analyzeMissionPlanningApi(
 }
 
 export async function createMissionApi(input: CreateMissionInput): Promise<Mission> {
+  if ((input.bundledOrderIds?.length ?? 0) > 1 || input.bundledOrderIds?.some(id => !id.trim() || id === input.orderId || id.startsWith('DEMO-'))) {
+    throw new OperatorApiError('Select at most one real additional order.', 400);
+  }
   if (!input.droneId.trim() || !input.batteryId.trim()) {
     throw new OperatorApiError('Select a drone and a battery before assigning a Mission.', 400);
   }

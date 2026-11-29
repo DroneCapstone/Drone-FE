@@ -19,7 +19,7 @@ export function calculatePlanningAt(
 
 export function getMissionsForOrder(orderId: string, missions: Mission[]) {
   return missions
-    .filter((mission) => mission.orderId === orderId)
+    .filter((mission) => mission.orderId === orderId || mission.bundledOrderIds?.includes(orderId))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 

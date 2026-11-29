@@ -78,6 +78,7 @@ export function OrderDetailPage() {
   const deliveryMission = getDeliveryMission(order.id, missions);
   const planning = getOrderPlanningBadge(order, missions);
   const actionable = canCreateMissionForOrder(order, missions);
+  const linkedMissionId = deliveryMission?.id ?? (planning === 'Planned' ? order.missionId : undefined);
   const customerFieldLabel = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.customerName)
     ? 'Customer ID'
     : 'Customer';
@@ -93,8 +94,8 @@ export function OrderDetailPage() {
                 <h2 style={{ color: 'var(--orange)' }}>{order.id}</h2>
               </div>
               <div className="mission-hero-actions">
-                {deliveryMission && <ActionButton onClick={() => navigate(`/operator/missions/${deliveryMission.id}`)}>View delivery mission</ActionButton>}
-                {!deliveryMission && actionable && (
+                {linkedMissionId && <ActionButton onClick={() => navigate(`/operator/missions/${linkedMissionId}`)}>View delivery mission</ActionButton>}
+                {!linkedMissionId && actionable && (
                   <ActionButton onClick={() => navigate(`/operator/missions/create?orderId=${order.id}`)}>
                     {planning === 'Needs Replanning' ? 'Replan mission' : 'Create mission'}
                   </ActionButton>

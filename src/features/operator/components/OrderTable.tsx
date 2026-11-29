@@ -136,9 +136,10 @@ export function OrderTable({
             let action = 'Open';
             let target = `/operator/orders/${order.id}`;
 
-            if (deliveryMission) {
+            const linkedMissionId = deliveryMission?.id ?? (planning === 'Planned' ? order.missionId : undefined);
+            if (linkedMissionId) {
               action = 'View mission';
-              target = `/operator/missions/${deliveryMission.id}`;
+              target = `/operator/missions/${linkedMissionId}`;
             } else if (canCreate) {
               action = planning === 'Needs Replanning' ? 'Replan mission' : 'Create mission';
               target = `/operator/missions/create?orderId=${order.id}`;
