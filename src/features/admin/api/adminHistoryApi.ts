@@ -195,13 +195,13 @@ export interface ReadWindow<T> {
     partial: boolean;
 }
 /** New fleet-wide lists use offset pagination. Stop on repeated pages or a bounded window. */
-export async function readAdminHistory(path: string, keys: string[], identity: (r: RecordData) => string, filters: Record<string,string> = {}, limit = 100): Promise<ReadWindow<RecordData>> {
+export async function readAdminHistory(path: string, keys: string[], identity: (r: RecordData) => string, filters: Record<string,string> = {}, limit = 100, stopWhen?: (r: RecordData) => boolean): Promise<ReadWindow<RecordData>> {
     const unique = new Map<string,RecordData>();
     for (let page=0;page<50;page++) {
         const params=new URLSearchParams({...Object.fromEntries(Object.entries(filters).filter(([,v])=>v)),limit:String(limit),offset:String(page*limit)});
         const payload=await adminRequest<unknown>(`${path}?${params}`);
         const list=rows(payload,keys).map(record); let added=0;
-        for(const r of list){const key=identity(r);if(!key)throw new Error('History record has no identifier.');if(!unique.has(key)){unique.set(key,r);added++;}}
+        for(const r of list){const key=identity(r);if(!key)throw new Error('History record has no identifier.');if(!unique.has(key)){unique.set(key,r);added++;}if(stopWhen?.(r))return {items:[...unique.values()],partial:false};}
         const total=number(record(payload),'total','total_count')??number(unwrap(payload),'total','total_count');
         if(!list.length)return {items:[...unique.values()],partial:total!==undefined&&unique.size<total};
         if(!added)return {items:[...unique.values()],partial:true};
@@ -296,7 +296,7 @@ export interface HistoryWork {
     updated: string;
     raw: RecordData;
 }
-export function mapWork(v: unknown, drone = ''): HistoryWork { const r = unwrap(v); return { id: text(r, 'id', 'work_order_id'), drone: text(r, 'drone_id') || drone, hub: text(r, 'hub_id'), code: text(r, 'work_order_code', 'code', 'id', 'work_order_id'), status: text(r, 'status'), source: text(r, 'source', 'alert_source', 'trigger_type'), issue: text(r, 'issue', 'issue_description'), technician: text(r, 'technician_name', 'assigned_technician_name', 'assigned_to', 'technician_id'), updated: text(r, 'updated_at', 'created_at'), raw: r }; }
+export function mapWork(v: unknown, drone = ''): HistoryWork { const r = unwrap(v); return { id: text(r, 'id', 'work_order_id'), drone: text(r, 'drone_id') || drone, hub: text(r, 'hub_id'), code: text(r, 'work_order_code', 'code', 'id', 'work_order_id'), status: text(r, 'status'), source: text(r, 'source', 'alert_source', 'trigger_type'), issue: text(r, 'issue_description', 'issue'), technician: text(r, 'technician_name', 'assigned_technician_name', 'assigned_to', 'technician_id'), updated: text(r, 'updated_at', 'created_at'), raw: r }; }
 export async function limitedMap<T, R>(values: T[], fn: (v: T) => Promise<R>, workers = 4): Promise<PromiseSettledResult<R>[]> { const result: PromiseSettledResult<R>[] = []; let i = 0; await Promise.all(Array.from({ length: Math.min(workers, values.length) }, async () => { while (i < values.length) {
     const n = i++;
     try {
@@ -318,8 +318,53 @@ export async function workHistoryDrones() {
     return [...new Map(drones.filter(d => d.id).map(d => [d.id, d])).values()]
         .sort((a,b) => rank(a.status || '') - rank(b.status || '') || a.id.localeCompare(b.id));
 }
-export async function workDetail(id: string) { const w = mapWork(await adminOperationsApi.workOrderDetail(id)); if (w.id !== id)
-    throw new Error('Work order identifier does not match.'); return w; }
+/** Merge only non-empty data. A sparse detail response must not erase list fields. */
+const hasWorkValue = (v: unknown): boolean => v != null && (typeof v !== 'string' || Boolean(v.trim())) && (!Array.isArray(v) || v.length > 0);
+function mergeWorkFields(base: RecordData, preferred: RecordData): RecordData {
+    return {...base,...Object.fromEntries(Object.entries(preferred).filter(([,v])=>hasWorkValue(v)))};
+}
+/** Join on work_order_id, never on the drone's current hub or the alert's own id. */
+export function enrichWork(w: HistoryWork, alert: RecordData = {}): HistoryWork {
+    if(text(alert,'work_order_id')!==w.id) return w;
+    const r={...w.raw};
+    for(const k of ['hub_id','hub_name','source','mission_id','incident_id']) {
+        if(!text(r,k)&&text(alert,k))r[k]=alert[k];
+    }
+    if(!text(r,'alert_id','maintenance_alert_id'))r.maintenance_alert_id=text(alert,'id','alert_id');
+    if(!text(r,'issue','issue_description'))r.issue_description=text(alert,'description','title');
+    if(!text(r,'action_taken','corrective_action'))r.action_taken=text(alert,'work_order_action');
+    if(!text(r,'status'))r.status=text(alert,'work_order_status');
+    if((text(r,'incident_id')||canonical(text(r,'source'))==='INCIDENT') && !text(record(r.incident??r.related_incident),'description','message')) {
+        r.related_incident=mergeWorkFields({description:text(alert,'description','title')},record(r.incident??r.related_incident));
+    }
+    return mapWork(r,w.drone);
+}
+export async function workDetail(id: string): Promise<HistoryWork & { supplementalIncomplete: boolean }> {
+    const detailResult=await Promise.allSettled([adminOperationsApi.workOrderDetail(id)]).then(([result])=>result);
+    const detail=detailResult.status==='fulfilled'?mapWork(detailResult.value):undefined;
+    if(detail && detail.id!==id) throw new Error('Work order identifier does not match.');
+    const byId=(r:RecordData)=>text(r,'id','work_order_id')===id;
+    const listResult=await Promise.allSettled([readAdminHistory('/admin/fleet/work-orders',['work_orders'],r=>text(r,'id','work_order_id'),{drone_id:detail?.drone??''},100,byId)]).then(([result])=>result);
+    const listed=listResult.status==='fulfilled'?listResult.value.items.find(byId):undefined;
+    if(!detail&&!listed) {
+        if(detailResult.status==='rejected')throw detailResult.reason;
+        throw new Error('Work order not found.');
+    }
+    const combined=mergeWorkFields(listed??{},detail?.raw??{});
+    // Normalize aliases before the alert join; preserve the detail's display code.
+    const primary=detail?.raw??{};
+    for(const [key,...aliases] of [['issue_description','issue'],['action_taken','corrective_action'],['completed_at','resolved_at'],['resulting_drone_status','resulting_status','drone_status_after'],['technician_name','assigned_technician_name']]) {
+        const value=text(primary,key,...aliases)||text(combined,key,...aliases);
+        if(value)combined[key]=value;
+    }
+    const work=mapWork(combined,detail?.drone);
+    const alertId=text(combined,'alert_id','maintenance_alert_id');
+    const matchesAlert=(r:RecordData)=>text(r,'work_order_id')===id;
+    const exactAlert=(r:RecordData)=>matchesAlert(r)&&(!alertId||text(r,'id','alert_id')===alertId);
+    const alertResult=await Promise.allSettled([readAdminHistory('/admin/fleet/maintenance-alerts',['alerts','maintenance_alerts'],r=>text(r,'id','alert_id'),{drone_id:work.drone},100,exactAlert)]).then(([result])=>result);
+    const alert=alertResult.status==='fulfilled'?alertResult.value.items.find(exactAlert):undefined;
+    return {...enrichWork(work,alert),supplementalIncomplete:detailResult.status==='rejected'||listResult.status==='rejected'||!listed||alertResult.status==='rejected'||(alertResult.status==='fulfilled'&&alertResult.value.partial)};
+}
 export async function maintenanceDue() { const result = await adminOperationsApi.maintenanceDue(); return rows(result, ['drones']).map(record); }
 
 /** Dedicated audit endpoint: single-image fields and typed proof arrays are both supported. */
@@ -335,7 +380,7 @@ export async function workEvidenceHistory(id: string): Promise<ReadWindow<Histor
         if (!photos.length) return;
         const type = canonical(text(r,'type','stage'));
         const stage = labels[type] || fallback;
-        items.push({id:items.length+1,workOrder:id,order:'',mission:text(r,'mission_id'),drone:text(audit,'drone_id'),hub:text(r,'hub_id')||text(audit,'hub_id'),actor:text(r,'technician_id','technician_name'),at:validTime(text(r,'recorded_at','timestamp')),stage,photos,checklist:null,note:text(r,'description','note'),details:r});
+        items.push({id:items.length+1,workOrder:id,order:'',mission:text(r,'mission_id'),drone:text(audit,'drone_id'),hub:text(r,'hub_id')||text(audit,'hub_id'),actor:text(r,'technician_name','technician_id')||text(audit,'technician_name','technician_id'),at:validTime(text(r,'recorded_at','timestamp')),stage,photos,checklist:null,note:text(r,'description','note'),details:r});
     }
     for (const v of Array.isArray(audit.proof_images) ? audit.proof_images : []) add(v,'Maintenance evidence');
     for (const v of Array.isArray(audit.parts_replaced_images) ? audit.parts_replaced_images : []) add(v,'Replacement parts');
