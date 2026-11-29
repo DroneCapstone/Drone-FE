@@ -50,6 +50,8 @@ export interface PostAnalyzeBundleCandidate {
   destinationHubId?: string;
   deliveryMode?: string;
   canFitInRemainingCapacity?: boolean;
+  canPassEnergyCheck?: boolean;
+  isEligibleToBundle?: boolean;
 }
 
 export interface PostAnalyzeBundleCandidates {
@@ -80,11 +82,15 @@ export async function getPostAnalyzeBundleCandidatesApi(
     candidates.push({
       orderId: candidateId,
       payloadKg: finiteValue(item, 'payload_kg', 'payloadKg'),
-      originHubId: textValue(item, 'origin_hub_id', 'originHubId') || undefined,
+      originHubId: textValue(item, 'pickup_relay_hub_id', 'pickupRelayHubId', 'origin_hub_id', 'originHubId') || undefined,
       destinationHubId: textValue(item, 'destination_hub_id', 'destinationHubId') || undefined,
       deliveryMode: textValue(item, 'delivery_mode', 'deliveryMode') || undefined,
       canFitInRemainingCapacity: typeof (item.can_fit_in_remaining_capacity ?? item.canFitInRemainingCapacity) === 'boolean'
         ? (item.can_fit_in_remaining_capacity ?? item.canFitInRemainingCapacity) as boolean : undefined,
+      canPassEnergyCheck: typeof (item.can_pass_energy_check ?? item.canPassEnergyCheck) === 'boolean'
+        ? (item.can_pass_energy_check ?? item.canPassEnergyCheck) as boolean : undefined,
+      isEligibleToBundle: typeof (item.is_eligible_to_bundle ?? item.isEligibleToBundle) === 'boolean'
+        ? (item.is_eligible_to_bundle ?? item.isEligibleToBundle) as boolean : undefined,
     });
   }
   return { candidates };

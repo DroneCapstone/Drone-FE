@@ -7,6 +7,7 @@ export function isEligibleRelayBundle(candidate: PostAnalyzeBundleCandidate, pri
   relayIds: string[], destinationId: string, primaryKg: number, maxKg: number): boolean {
   return !!candidate.orderId && !candidate.orderId.startsWith('DEMO-') && candidate.orderId !== primaryId && !!candidate.originHubId && relayIds.includes(candidate.originHubId) &&
     candidate.destinationHubId === destinationId && candidate.canFitInRemainingCapacity === true &&
+    candidate.canPassEnergyCheck !== false && candidate.isEligibleToBundle !== false &&
     typeof candidate.payloadKg === 'number' && Number.isFinite(candidate.payloadKg) && candidate.payloadKg > 0 &&
     Number.isFinite(primaryKg) && Number.isFinite(maxKg) && primaryKg + candidate.payloadKg <= maxKg + 0.0001;
 }
