@@ -103,30 +103,60 @@ export async function listMissions(drone?: string, enrich = false): Promise<Read
     let items = [...unique.values()].filter(m => isHistory(m) && (!drone || m.drone === drone));
     // Only load leg detail when a hub/battery filter needs it; avoid N+1 on the ordinary list.
     if (enrich) {
-        const results = await limitedMap(items, m => getMission(m.id, m.flightId));
+        const results = await limitedMap(items, m => getMission(m.id, m.flightId, m.raw));
         items = items.map((m, i) => { const r = results[i]; if (r.status === 'fulfilled') return r.value; partial = true; return m; });
     }
     return { items, partial };
 }
-export async function getMission(id: string, flightId?: string): Promise<HistoryMission> {
-    // Some links only carry mission_id. Resolve the flight ID from the global list.
-    let resolved = flightId;
-    if (!resolved) { try { resolved = (await listMissions()).items.find(m => m.id === id)?.flightId; } catch { /* mission detail can still be read through the authorized Operator endpoint */ } }
-    const [flight, operator] = await Promise.allSettled([
-        resolved ? adminOperationsApi.flightDetail(resolved) : Promise.resolve(null),
+/** Merge records without allowing missing values from one endpoint to erase another. */
+export function mergePresent(...sources: RecordData[]): RecordData {
+    const result: RecordData = {};
+    for (const source of sources) for (const [key,value] of Object.entries(source)) {
+        if (value !== null && value !== undefined && !(typeof value === 'string' && !value.trim())) result[key]=value;
+    }
+    return result;
+}
+function nonnegative(r:RecordData,...keys:string[]):number|undefined {
+    for(const key of keys){const value=number(r,key);if(value!==undefined&&value>=0)return value;}
+    return undefined;
+}
+/** Flight endpoints provide recorded totals. Operator energy_wh/distance_km may be planning estimates. */
+export function flightTotals(f:RecordData,o:RecordData,index:RecordData={}) {
+    return {
+        duration_minutes:nonnegative(f,'actual_duration_minutes','duration_minutes','actual_duration_min')??nonnegative(index,'actual_duration_minutes','duration_minutes','actual_duration_min')??nonnegative(o,'actual_duration_minutes','actual_duration_min'),
+        actual_distance_km:nonnegative(f,'actual_distance_km','total_distance_km','distance_km')??nonnegative(index,'actual_distance_km','total_distance_km','distance_km')??nonnegative(o,'actual_distance_km'),
+        energy_wh:nonnegative(f,'actual_energy_wh','energy_consumed_wh','energy_wh')??nonnegative(index,'actual_energy_wh','energy_consumed_wh','energy_wh')??nonnegative(o,'actual_energy_wh','actual_energy_consumed_wh','energy_consumed_wh'),
+    };
+}
+async function findFlightRecord(id:string,flightId?:string):Promise<RecordData>{
+    const matches=(r:RecordData)=>text(r,'mission_id','missionId')===id&&(!flightId||text(r,'flight_id')===flightId);
+    const result=await readAdminHistory('/admin/fleet/flights',['flights'],r=>text(r,'flight_id','id','mission_id'),{},50,matches);
+    return result.items.find(matches)??{};
+}
+export async function getMission(id: string, flightId?: string, seed:RecordData={}): Promise<HistoryMission> {
+    let resolved=flightId, index:RecordData=text(seed,'mission_id','id')===id?seed:{};
+    if(!resolved){try{index=await findFlightRecord(id);resolved=text(index,'flight_id')||undefined;}catch{/* Operator detail still available */}}
+    const [flight,operator]=await Promise.allSettled([
+        resolved?adminOperationsApi.flightDetail(resolved):Promise.resolve(null),
         adminRequest<unknown>(`/operator/missions/${encodeURIComponent(id)}`),
     ]);
-    const f = flight.status === 'fulfilled' ? unwrap(flight.value) : {};
-    const o = operator.status === 'fulfilled' ? unwrap(operator.value) : {};
-    if (text(f, 'mission_id') && text(f, 'mission_id') !== id) throw new Error('Mission identifier does not match.');
-    if (text(o, 'mission_id', 'id') && text(o, 'mission_id', 'id') !== id) throw new Error('Mission identifier does not match.');
-    if (!Object.keys(f).length && !Object.keys(o).length) throw (operator.status === 'rejected' ? operator.reason : new Error('Flight details unavailable.'));
-    const combined = { ...f, ...o, order_id: text(o,'order_id','orderId')||text(f,'order_id'), order_ids: [...new Set([...mapMission({...f,mission_id:id}).orderIds,...mapMission({...o,mission_id:id}).orderIds])], mission_id: id, flight_id: resolved || text(f, 'flight_id'),
-        status: text(f,'status') || text(o,'status','mission_status'),
-        duration_minutes: f.duration_minutes ?? o.duration_minutes, energy_wh: f.energy_wh ?? o.energy_wh, incidents: f.incidents ?? o.incidents, payload_weight_kg: f.payload_weight_kg ?? o.payload_weight_kg,
-        departed_at: text(o, 'departed_at', 'departedAt') || text(f, 'departure', 'departed_at'),
-        arrived_at: text(o, 'arrived_at', 'arrivedAt') || text(f, 'arrival', 'arrived_at'),
-        legs_detail: f.legs_detail ?? f.legs ?? f.mission_legs ?? o.legs_detail ?? o.legs ?? o.mission_legs,
+    const f=flight.status==='fulfilled'?unwrap(flight.value):{},o=operator.status==='fulfilled'?unwrap(operator.value):{};
+    if(text(f,'mission_id')&&text(f,'mission_id')!==id)throw new Error('Mission identifier does not match.');
+    if(text(o,'mission_id','id')&&text(o,'mission_id','id')!==id)throw new Error('Mission identifier does not match.');
+    if(resolved&&text(f,'flight_id')&&text(f,'flight_id')!==resolved)throw new Error('Flight identifier does not match.');
+    const initial=flightTotals(f,o,index);
+    if(resolved&&!Object.keys(index).length&&Object.values(initial).some(v=>v===undefined)){
+        try{index=await findFlightRecord(id,resolved);}catch{/* optional totals fallback */}
+    }
+    if(!Object.keys(f).length&&!Object.keys(o).length&&!Object.keys(index).length)throw (operator.status==='rejected'?operator.reason:new Error('Flight details unavailable.'));
+    const combined={...mergePresent(index,f,o),...flightTotals(f,o,index),
+        order_id:text(o,'order_id','orderId')||text(f,'order_id')||text(index,'order_id'),
+        order_ids:[...new Set([index,f,o].flatMap(r=>mapMission({...r,mission_id:id}).orderIds))],
+        mission_id:id,flight_id:resolved||text(f,'flight_id'),status:text(f,'status')||text(o,'status','mission_status')||text(index,'status'),
+        incidents:f.incidents??o.incidents,payload_weight_kg:nonnegative(f,'payload_weight_kg')??nonnegative(o,'payload_weight_kg','payload_kg')??nonnegative(index,'payload_weight_kg'),
+        departed_at:text(o,'departed_at','departedAt')||text(f,'departure','departed_at')||text(index,'departure','departed_at'),
+        arrived_at:text(o,'arrived_at','arrivedAt')||text(f,'arrival','arrived_at')||text(index,'arrival','arrived_at'),
+        legs_detail:f.legs_detail??f.legs??f.mission_legs??o.legs_detail??o.legs??o.mission_legs,
     };
     return mapMission(combined);
 }
