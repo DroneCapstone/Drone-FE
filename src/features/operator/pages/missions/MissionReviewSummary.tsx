@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { BarChart3, BatteryFull, Clock, Cpu, Leaf, Package, Route, Zap } from 'lucide-react';
 import { Icon } from '../../../../components/ui/Icon';
 import type { EligibleMissionBattery } from '../../api/missionApi';
+import type { PostAnalyzeBundleCandidate } from '../../api/missionBundleApi';
 import type { Order, OperatorDrone, RouteOption } from '../../types/operator';
 import { formatHubName, formatRouteName } from '../../utils/displayEnglish';
 import { DEFAULT_BATTERY_RESERVE_PCT } from '../../utils/droneEligibility';
@@ -12,6 +13,7 @@ import './mission-review-summary.css';
 
 type Props = {
   order: Order;
+  bundledOrder?: PostAnalyzeBundleCandidate;
   drone: OperatorDrone;
   battery?: EligibleMissionBattery;
   batteryId: string;
@@ -126,6 +128,12 @@ export function MissionReviewSummary(props: Props) {
             {order.originHubReceivedAt && ` · ${formatMissionTime(order.originHubReceivedAt)}`}
           </span>
         </Field>
+        {props.bundledOrder && <>
+          <Field label="Bundled order"><span className="mr-id">{props.bundledOrder.orderId}</span></Field>
+          <Field label="Relay pickup">{props.hubName(props.bundledOrder.originHubId ?? '')}</Field>
+          <Field label="Total orders">2 orders</Field>
+          <Field label="Combined payload">{measure(order.payloadKg + (props.bundledOrder.payloadKg ?? 0), ' kg', 2)}</Field>
+        </>}
       </dl>
     </Section>
     <Section title="Flight parameters & schedule" icon={<Clock size={16} />}>

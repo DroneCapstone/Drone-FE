@@ -49,6 +49,7 @@ export interface PostAnalyzeBundleCandidate {
   originHubId?: string;
   destinationHubId?: string;
   deliveryMode?: string;
+  canFitInRemainingCapacity?: boolean;
 }
 
 export interface PostAnalyzeBundleCandidates {
@@ -63,7 +64,7 @@ export async function getPostAnalyzeBundleCandidatesApi(
     body: JSON.stringify({ orderId: input.orderId, droneId: input.droneId, routeId: input.routeId }),
   });
   const root = unwrap(response);
-  const rows = root.candidate_orders ?? root.candidateOrders ?? root.candidates;
+  const rows = Array.isArray(response) ? response : root.candidate_orders ?? root.candidateOrders ?? root.candidates ?? root.data;
   if (!Array.isArray(rows)) {
     throw new OperatorApiError('The post-analyze consolidation API did not return candidate_orders.', 502, response);
   }
@@ -82,6 +83,8 @@ export async function getPostAnalyzeBundleCandidatesApi(
       originHubId: textValue(item, 'origin_hub_id', 'originHubId') || undefined,
       destinationHubId: textValue(item, 'destination_hub_id', 'destinationHubId') || undefined,
       deliveryMode: textValue(item, 'delivery_mode', 'deliveryMode') || undefined,
+      canFitInRemainingCapacity: typeof (item.can_fit_in_remaining_capacity ?? item.canFitInRemainingCapacity) === 'boolean'
+        ? (item.can_fit_in_remaining_capacity ?? item.canFitInRemainingCapacity) as boolean : undefined,
     });
   }
   return { candidates };

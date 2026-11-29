@@ -56,6 +56,7 @@ export interface DeliveryWindow {
 
 export interface Order {
   id: string;
+  missionId?: string;
   customerName: string;
   customerPhone: string;
   packageLabel: string;
@@ -123,6 +124,7 @@ export interface MissionLeg {
 export interface Mission {
   id: string;
   orderId: string;
+  isBundled?: boolean;
   /** Other orders assigned to this mission (excludes the primary order). */
   bundledOrderIds?: string[];
   totalOrdersCount?: number;
