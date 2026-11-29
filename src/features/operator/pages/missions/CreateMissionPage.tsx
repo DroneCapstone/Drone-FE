@@ -254,12 +254,16 @@ export function CreateMissionPage() {
   const [editorJustifications, setEditorJustifications] = useState<MissionSelectionJustifications>({});
   const [routeOptionsOpen, setRouteOptionsOpen] = useState(Boolean(restoredDraft?.routeOptionsOpen));
   const [expandedRouteIds, setExpandedRouteIds] = useState<string[]>([]);
-  const [routeSelectionConfirmed, setRouteSelectionConfirmed] = useState(false);
+  // A previewed/recommended route is not yet confirmed for consolidation.
+  const [confirmedRouteKey, setConfirmedRouteKey] = useState('');
+  const currentRouteKey = JSON.stringify([orderId, selectedDroneId, selectedBatteryId, selectedRouteId]);
+  const routeSelectionConfirmed = confirmedRouteKey === currentRouteKey;
   // Legacy Step-1 bundles in saved drafts are never restored into the new post-analyze flow.
   // Only one additional order may be selected on the analyzed route.
   const [bundledOrderIds, setBundledOrderIds] = useState<string[]>([]);
   const [bundleEnabled, setBundleEnabled] = useState(false); // panel expanded, independent of selection
   useEffect(() => {
+    setConfirmedRouteKey('');
     setBundledOrderIds([]);
     setBundleEnabled(false);
   }, [orderId, selectedDroneId, selectedBatteryId, selectedRouteId]);
@@ -305,7 +309,7 @@ export function CreateMissionPage() {
     setResourceVerificationIssue('');
     setStateOrderId(orderId);
     setExpandedRouteIds([]);
-    setRouteSelectionConfirmed(false);
+    setConfirmedRouteKey('');
   }, [orderId]);
 
   const { data: apiHubs } = useMissionHubsQuery();
@@ -356,15 +360,12 @@ export function CreateMissionPage() {
   const planningAnalysis = (isAssigning && assignReviewSnapshotRef.current?.planningAnalysis) || queriedPlanningAnalysis ||
     (step === 4 && sameOrderReview?.droneId === selectedDroneId &&
       sameOrderReview?.batteryId === selectedBatteryId ? sameOrderReview.planningAnalysis : undefined);
-  // Discover candidates only AFTER selecting a BE-analyzed route with a relay hub.
+  // Ask BE about consolidation only after the Operator explicitly confirms the analyzed route.
   // The order/drone/route tuple isolates each candidate query cache entry.
   const postAnalyzeRoute = planningAnalysis?.routes.find((route) => route.id === selectedRouteId);
-  const candidateRelayHubIds = postAnalyzeRoute && order
-    ? getRouteRelayHubIds(postAnalyzeRoute, planningOriginHubId, order.destinationHubId)
-    : [];
   const selectedRouteIsFeasible = Boolean(postAnalyzeRoute && getEnergyFeasibility(postAnalyzeRoute).feasible);
   const canLookForPostAnalyzeCandidates = Boolean(
-    step >= 3 && stateOrderId === orderId && routeSelectionConfirmed && order?.id === orderId && selectedDroneId && selectedRouteIsFeasible && candidateRelayHubIds.length > 0 &&
+    step >= 3 && stateOrderId === orderId && routeSelectionConfirmed && order?.id === orderId && selectedDroneId && selectedRouteIsFeasible &&
     !isPlanningAnalysisFetching && !planningAnalysisError,
   );
   const {
@@ -378,7 +379,7 @@ export function CreateMissionPage() {
   );
   // Keep primary route discovery unchanged. Reanalyze only the selected real bundle.
   const bundledAnalysisQuery = useMissionPlanningAnalysisQuery(
-    step >= 3 && stateOrderId === orderId && order?.id === orderId && selectedDroneId && selectedBatteryId && bundledOrderIds.length === 1
+    step >= 3 && stateOrderId === orderId && routeSelectionConfirmed && order?.id === orderId && selectedDroneId && selectedBatteryId && bundledOrderIds.length === 1
       ? { orderId: order.id, droneId: selectedDroneId, batteryId: selectedBatteryId, bundledOrderIds }
       : null,
   );
@@ -484,7 +485,7 @@ export function CreateMissionPage() {
     setSelectedBatteryId('');
     setSelectedRouteId('');
     setExpandedRouteIds([]);
-    setRouteSelectionConfirmed(false);
+    setConfirmedRouteKey('');
     if (manualSelectionRef.current) {
       setToast('Saved drone is no longer eligible. Please choose a drone and battery again.');
     } else {
@@ -564,7 +565,7 @@ export function CreateMissionPage() {
     if (nextRouteId === selectedRouteId) return;
     setSelectedRouteId(nextRouteId);
     setSelectionJustifications(current => ({ ...current, route: undefined }));
-    setRouteSelectionConfirmed(false);
+    setConfirmedRouteKey('');
     setBundledOrderIds([]);
     setBundleEnabled(false);
   }, [planningAnalysis, isPlanningAnalysisFetching, selectedRouteId, isAssigning, step, orderId, selectedDroneId, selectedBatteryId, aiRouteSuggestion]);
@@ -595,7 +596,7 @@ export function CreateMissionPage() {
     setSelectedBatteryId('');
     setSelectedRouteId('');
     setExpandedRouteIds([]);
-    setRouteSelectionConfirmed(false);
+    setConfirmedRouteKey('');
     setBundledOrderIds([]);
     setBundleEnabled(false);
     if (step === 3) {
@@ -748,16 +749,15 @@ export function CreateMissionPage() {
     ? getRouteRelayHubIds(selectedRoute, planningOriginHubId, order.destinationHubId)
     : [];
   const bundleRelayHubIds = [...new Set(selectedRelayHubIds)];
-  const bundleCandidates = (apiBundleCandidates?.candidates ?? []).filter(candidate =>
-    candidate.orderId !== order.id && !!candidate.originHubId &&
-    bundleRelayHubIds.includes(candidate.originHubId) && candidate.destinationHubId === order.destinationHubId,
-  );
   const canSelectBundleCandidate = (candidate: PostAnalyzeBundleCandidate) => Boolean(selectedDrone &&
     isEligibleRelayBundle(candidate, order.id, bundleRelayHubIds, order.destinationHubId, order.payloadKg, selectedDrone.maxPayloadKg));
+  const bundleCandidates = (apiBundleCandidates?.candidates ?? []).filter(canSelectBundleCandidate);
   const availableBundleCandidateIds = new Set(bundleCandidates.filter(canSelectBundleCandidate).map(candidate => candidate.orderId));
   const selectedBundleCandidate = bundleCandidates.find(candidate => bundledOrderIds.includes(candidate.orderId));
   const bundleSelectionAvailable = bundledOrderIds.length <= 1 && bundledOrderIds.every(id => availableBundleCandidateIds.has(id));
   const hasBundle = bundledOrderIds.length > 0;
+  const routeCheckPending = routeSelectionConfirmed && (isBundleCandidatesLoading || isBundleCandidatesFetching || (!apiBundleCandidates && !bundleCandidatesError));
+  const routeCheckComplete = routeSelectionConfirmed && Boolean(apiBundleCandidates) && !routeCheckPending && !bundleCandidatesError;
   const verifiedRoute = routeSelectionConfirmed && bundleSelectionAvailable && !bundleCandidatesError && !bundledAnalysisQuery.error
     ? verifiedBundleRoute(bundledAnalysisQuery.data, selectedRoute, selectedBundleCandidate, order.payloadKg) : undefined;
   const hasUnverifiedBundle = hasBundle && (!verifiedRoute || isBundleCandidatesFetching || bundledAnalysisQuery.isFetching);
@@ -815,7 +815,7 @@ export function CreateMissionPage() {
     setSelectedBatteryId('');
     setSelectedRouteId('');
     setExpandedRouteIds([]);
-    setRouteSelectionConfirmed(false);
+    setConfirmedRouteKey('');
     setBundledOrderIds([]);
     setBundleEnabled(false);
   };
@@ -830,7 +830,7 @@ export function CreateMissionPage() {
     setSelectedBatteryId('');
     setSelectedRouteId('');
     setExpandedRouteIds([]);
-    setRouteSelectionConfirmed(false);
+    setConfirmedRouteKey('');
     setBundledOrderIds([]);
     setBundleEnabled(false);
     setSelectionJustifications({});
@@ -867,7 +867,7 @@ export function CreateMissionPage() {
     setSelectedBatteryId(batteryId);
     setSelectedRouteId('');
     setExpandedRouteIds([]);
-    setRouteSelectionConfirmed(false);
+    setConfirmedRouteKey('');
     setBundledOrderIds([]);
     setBundleEnabled(false);
   };
@@ -904,7 +904,7 @@ export function CreateMissionPage() {
     setSelectedBatteryId(draftBatteryId);
     setSelectedRouteId('');
     setExpandedRouteIds([]);
-    setRouteSelectionConfirmed(false);
+    setConfirmedRouteKey('');
     setBundledOrderIds([]);
     setBundleEnabled(false);
   };
@@ -1424,16 +1424,25 @@ export function CreateMissionPage() {
                         // Selection and expansion are Operator choices, independent of AI feasibility.
                         if (route.id !== selectedRouteId) {
                           setSelectionJustifications(current => ({ ...current, route: undefined }));
+                          setConfirmedRouteKey('');
                           setBundledOrderIds([]);
                           setBundleEnabled(false);
                         }
-                        setRouteSelectionConfirmed(true);
+                        // Clicking a route only previews/selects it; confirmation is explicit.
                         setSelectedRouteId(route.id);
                         setExpandedRouteIds((current) => current.includes(route.id)
                           ? current.filter(id => id !== route.id)
                           : [...current, route.id]);
                       }}
                       onViewDetails={() => handleViewAiDetails(route.id)}
+                      onConfirmRoute={route.id === selectedRouteId ? () => {
+                        setConfirmedRouteKey(currentRouteKey);
+                        setRouteOptionsOpen(false);
+                        setBundleEnabled(true);
+                      } : undefined}
+                      routeConfirmed={routeCheckComplete}
+                      routeConfirmPending={routeCheckPending}
+                      routeConfirmDisabled={routeSelectionConfirmed || !selectedRouteIsFeasible || isPlanningAnalysisFetching || Boolean(planningAnalysisError) || !selectedBatteryId || resourceEditorOpen || (selectedDrone?.isCrossHub === true && !hasDispatchLeg)}
                     />
                   );
                 })}
@@ -1455,14 +1464,24 @@ export function CreateMissionPage() {
                         : 'This route does not meet the energy reserve requirement.'}
                 </p>
               )}
+              {routeSelectionConfirmed && bundleCandidatesError && (
+                <div className="operator-empty-state mission-create-gate" role="alert">
+                  <strong>Unable to check eligible orders</strong>
+                  <span>{bundleCandidatesError instanceof Error ? bundleCandidatesError.message : 'Post-Analyze candidate API is unavailable.'}</span>
+                  <ActionButton variant="secondary" disabled={!canLookForPostAnalyzeCandidates || routeCheckPending} onClick={() => void refetchBundleCandidates()}>Retry</ActionButton>
+                </div>
+              )}
+              {routeCheckComplete && bundleCandidates.length === 0 && (
+                <p className="mission-route-muted" role="status">{bundleRelayHubIds.length === 0 ? 'No Relay Hub on this route.' : 'No eligible orders found.'} Continue with the primary order.</p>
+              )}
             </OperatorPanel>
             )}
-            {/* Optional consolidation: real candidates for the selected route. */}
-            {selectedRoute && (
+            {/* Optional consolidation: real candidates for the confirmed route. */}
+            {selectedRoute && routeSelectionConfirmed && ((routeCheckComplete && bundleCandidates.length > 0) || hasBundle) && (
               <OperatorPanel
                 title="Combine eligible orders"
                 className="mission-bundle-panel"
-                action={
+                action={routeSelectionConfirmed && bundleRelayHubIds.length > 0 ? (
                   <button
                     type="button"
                     className="mission-bundle-link mission-bundle-expand"
@@ -1473,14 +1492,22 @@ export function CreateMissionPage() {
                     {bundleEnabled ? 'Hide orders' : 'View orders'}
                     {bundleEnabled ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
                   </button>
-                }
+                ) : undefined}
               >
-                <div className="mission-bundle-count">
-                  {routeSelectionConfirmed && selectedRouteIsFeasible
-                    ? `${bundleCandidates.length} candidate${bundleCandidates.length === 1 ? '' : 's'} · ${bundledOrderIds.length} selected`
-                    : 'Optional consolidation'}
+                <div className="mission-bundle-count" role="status">
+                  {bundleRelayHubIds.length === 0
+                    ? 'No Relay Hub on this route.'
+                    : !routeSelectionConfirmed
+                      ? 'Select the route above to check eligible orders.'
+                      : !selectedRouteIsFeasible
+                        ? 'The selected route is not feasible.'
+                        : !canLookForPostAnalyzeCandidates || isBundleCandidatesLoading || isBundleCandidatesFetching
+                          ? 'Checking eligible orders…'
+                          : bundleCandidatesError
+                            ? 'Unable to load eligible orders.'
+                            : `${bundleCandidates.length} candidate${bundleCandidates.length === 1 ? '' : 's'} · ${bundledOrderIds.length} selected`}
                 </div>
-                {bundleEnabled && (
+                {routeSelectionConfirmed && bundleRelayHubIds.length > 0 && bundleEnabled && (
                   <div id="mission-bundle-preview-content" className="mission-bundle-section">
                     {!routeSelectionConfirmed ? (
                       <div className="mission-bundle-availability" role="status">Select a route above to view orders.</div>
@@ -1488,7 +1515,7 @@ export function CreateMissionPage() {
                       <div className="mission-bundle-availability" role="status">The selected route is not feasible. Consolidation is unavailable.</div>
                     ) : bundleRelayHubIds.length === 0 ? (
                       <div className="mission-bundle-availability" role="status">No eligible Relay Hub on this route. Continue with the primary order.</div>
-                    ) : (isBundleCandidatesLoading || (isBundleCandidatesFetching && !apiBundleCandidates)) ? (
+                    ) : (!canLookForPostAnalyzeCandidates || isBundleCandidatesLoading || isBundleCandidatesFetching) ? (
                       <OperatorLoadingState label="Checking orders for the selected route…" compact />
                     ) : bundleCandidatesError ? (
                       <div className="operator-empty-state mission-create-gate">
@@ -1703,7 +1730,7 @@ export function CreateMissionPage() {
             setStep(3);
           }}>Continue</ActionButton>}
           {step === 2 && <ActionButton disabled={!canContinueStep2} onClick={() => { setStep(3); persistDraft(3); }}>Show routes</ActionButton>}
-          {step === 3 && <ActionButton disabled={resourceEditorOpen || !canReviewMission} onClick={() => { setStep(4); persistDraft(4); }}>Review mission</ActionButton>}
+          {step === 3 && <ActionButton disabled={resourceEditorOpen || !canReviewMission || !routeCheckComplete} onClick={() => { setStep(4); persistDraft(4); }}>Review mission</ActionButton>}
           {step === 4 && (
             <div className="mission-assign-action">
               <ActionButton
