@@ -1,4 +1,3 @@
-import type { MissionPlanningAnalysis } from '../api/missionApi';
 import type { PostAnalyzeBundleCandidate } from '../api/missionBundleApi';
 import type { RouteOption } from '../types/operator';
 import { getEnergyFeasibility } from './droneEligibility';
@@ -12,36 +11,60 @@ export function isEligibleRelayBundle(candidate: PostAnalyzeBundleCandidate, pri
     Number.isFinite(primaryKg) && Number.isFinite(maxKg) && primaryKg + candidate.payloadKg <= maxKg + 0.0001;
 }
 
-/** Accept only BE-reanalyzed legs on the exact selected path, with load added at the relay. */
-export function verifiedBundleRoute(analysis: MissionPlanningAnalysis | undefined, primary: RouteOption | undefined,
+/** Reuse BE's energy result for the confirmed route, not a new route search.
+ * Preserve original geometry and battery allocations. Reject incomplete or mismatched checks. */
+export function verifiedBundleRoute(primary: RouteOption | undefined,
   candidate: PostAnalyzeBundleCandidate | undefined, primaryKg: number): RouteOption | undefined {
-  if (!analysis || !primary || !candidate?.originHubId || candidate.payloadKg === undefined ||
-    analysis.bundledOrderIds?.length !== 1 || analysis.bundledOrderIds[0] !== candidate.orderId) return;
-  const total = primaryKg + candidate.payloadKg;
-  const near = (a: number | undefined, b: number) => typeof a === 'number' && Number.isFinite(a) && Math.abs(a-b) <= 0.0001;
-  if (!near(analysis.totalPayloadKg, total)) return;
-  const route = analysis.routes.find(item => item.id === primary.id);
-  if (!route || !getEnergyFeasibility(route).feasible || !route.routeString ||
-    !Number.isFinite(route.predictedEnergyWh) || route.predictedEnergyWh <= 0 ||
-    !Number.isFinite(route.predictedDurationMin) || route.predictedDurationMin <= 0 ||
-    !Number.isFinite(route.distanceKm) || route.distanceKm <= 0) return;
+  const analysis = candidate?.energyAnalysis;
+  if (!primary || !candidate?.originHubId || candidate.payloadKg === undefined || !analysis ||
+    candidate.canFitInRemainingCapacity !== true || candidate.canPassEnergyCheck !== true || candidate.isEligibleToBundle !== true ||
+    analysis.routeId !== primary.id || !getEnergyFeasibility(primary).feasible || !primary.routeString ||
+    !Number.isFinite(primary.predictedDurationMin) || primary.predictedDurationMin <= 0 ||
+    !Number.isFinite(primary.distanceKm) || primary.distanceKm <= 0) return;
   const before = primary.legDetails ?? [];
-  const after = route.legDetails ?? [];
-  if (!before.length || before.length !== after.length) return;
+  if (!before.length || before.length !== analysis.legs.length) return;
+  const near = (a: number, b: number, tolerance = 0.0001) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a-b) <= tolerance;
+  const total = primaryKg + candidate.payloadKg;
+  if (!(primaryKg > 0 && candidate.payloadKg > 0 && Number.isFinite(total))) return;
   let loaded = false;
   let deliveryLegBeforePickup = false;
-  for (let i = 0; i < after.length; i++) {
-    const a = after[i], b = before[i];
-    if (a.from_hub_id == null || a.to_hub_id == null || a.from_hub_id !== b.from_hub_id || a.to_hub_id !== b.to_hub_id) return;
-    const dispatch = a.is_dispatch === true || a.leg_type?.toUpperCase() === 'DISPATCH';
-    const oldDispatch = b.is_dispatch === true || b.leg_type?.toUpperCase() === 'DISPATCH';
-    if (dispatch !== oldDispatch) return;
-    if (!dispatch && String(a.from_hub_id) === candidate.originHubId) loaded = true;
+  const updated = [];
+  for (let i = 0; i < before.length; i++) {
+    const leg = before[i], energy = analysis.legs[i];
+    if (energy.sequence !== i + 1 || String(leg.from_hub_id) !== energy.fromHubId || String(leg.to_hub_id) !== energy.toHubId ||
+      !near(leg.distance_km, energy.distanceKm, 0.05) || energy.distanceKm <= 0) return;
+    const dispatch = leg.is_dispatch === true || leg.leg_type?.toUpperCase() === 'DISPATCH';
+    const pickup = !dispatch && !loaded && energy.fromHubId === candidate.originHubId;
+    if (pickup) loaded = true;
     if (!dispatch && !loaded) deliveryLegBeforePickup = true;
-    if (!near(a.payload_kg, dispatch ? 0 : loaded ? total : primaryKg) ||
-      typeof a.energy_wh !== 'number' || !Number.isFinite(a.energy_wh) || a.energy_wh <= 0) return;
+    if (!near(energy.pickedUpKg, pickup ? candidate.payloadKg : 0) ||
+      !near(energy.payloadKg, dispatch ? 0 : loaded ? total : primaryKg) ||
+      !energy.isSafe || energy.energyWh <= 0 || energy.batteryEnergyWh <= 0 || energy.safeLimitWh <= 0 ||
+      energy.energyWh > energy.safeLimitWh + 0.01 || energy.safeLimitWh > energy.batteryEnergyWh * 0.8 + 0.01 ||
+      energy.remainingBatteryPct < 20 || energy.remainingBatteryPct > 100 ||
+      (leg.battery_energy_wh !== undefined && !near(leg.battery_energy_wh, energy.batteryEnergyWh, 0.1))) return;
+    // The API reports per-leg remaining SOC; retain the actual allocated battery
+    // and its starting SOC, rather than applying whole-route consumption to one pack.
+    const start = leg.battery_charge_pct;
+    const consumption = start !== undefined ? start - energy.remainingBatteryPct : energy.energyWh / energy.batteryEnergyWh * 100;
+    if (!Number.isFinite(consumption) || consumption < 0 || consumption > 100) return;
+    updated.push({ ...leg, payload_kg: energy.payloadKg, energy_wh: energy.energyWh,
+      battery_energy_wh: energy.batteryEnergyWh, remaining_battery_pct: energy.remainingBatteryPct,
+      battery_consumption_pct: consumption });
   }
-  return loaded && deliveryLegBeforePickup && String(after[after.length-1].to_hub_id) === candidate.destinationHubId ? route : undefined;
+  const last = analysis.legs[analysis.legs.length - 1];
+  if (!loaded || !deliveryLegBeforePickup || last.toHubId !== candidate.destinationHubId ||
+    !near(analysis.totalEnergyWh, analysis.legs.reduce((sum, leg) => sum + leg.energyWh, 0), 0.05) ||
+    !near(analysis.minRemainingBatteryPct, Math.min(...analysis.legs.map(leg => leg.remainingBatteryPct)), 0.1)) return;
+  const legs = updated.map(leg => {
+    const original = primary.legs?.find(item => item.fromHubId === String(leg.from_hub_id) && item.toHubId === String(leg.to_hub_id));
+    return { ...original, fromHubId: String(leg.from_hub_id), toHubId: String(leg.to_hub_id),
+      predictedEnergyWh: leg.energy_wh, endingSocPct: leg.remaining_battery_pct,
+      batteryId: leg.battery_id ?? original?.batteryId, batteryModel: leg.battery_model ?? original?.batteryModel,
+      batteryChargePct: leg.battery_charge_pct ?? original?.batteryChargePct,
+      batteryEnergyWh: leg.battery_energy_wh, batteryConsumptionPct: leg.battery_consumption_pct, feasible: true };
+  });
+  return { ...primary, legDetails: updated, legs, predictedEnergyWh: analysis.totalEnergyWh };
 }
 
 /** Compare material plan fields, not changing weather text or UI metadata. */

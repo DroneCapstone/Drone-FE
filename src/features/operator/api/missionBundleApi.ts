@@ -34,13 +34,62 @@ function finiteValue(object: Record<string, unknown>, ...fields: string[]): numb
   return undefined;
 }
 
-/** Candidate discovery AFTER the primary Order has been analyzed and a route picked.
- * Candidate eligibility comes from BE; this endpoint alone does NOT validate the
- * resulting mission's energy/payload per leg or authorize multi-Order assignment. */
+/** Post-Analyze checks the confirmed route and returns BE per-leg bundle energy.
+ * Create Mission still owns final resource reservation and validation. */
 export interface PostAnalyzeBundleCandidatesInput {
   orderId: string;
   droneId: string;
   routeId: string;
+}
+
+export interface BundleLegEnergy {
+  sequence: number;
+  fromHubId: string;
+  toHubId: string;
+  distanceKm: number;
+  pickedUpKg: number;
+  payloadKg: number;
+  energyWh: number;
+  batteryEnergyWh: number;
+  safeLimitWh: number;
+  remainingBatteryPct: number;
+  isSafe: boolean;
+}
+
+export interface BundleEnergyAnalysis {
+  routeId: string;
+  totalEnergyWh: number;
+  minRemainingBatteryPct: number;
+  legs: BundleLegEnergy[];
+}
+
+function mapBundleEnergy(value: unknown, routeId: string): BundleEnergyAnalysis | undefined {
+  const root = asObject(value);
+  if (!root || !routeId || !Array.isArray(root.per_leg_energy) || !root.per_leg_energy.length) return;
+  const totalEnergyWh = finiteValue(root, 'bundled_total_energy_wh');
+  const minRemainingBatteryPct = finiteValue(root, 'min_remaining_battery_pct');
+  if (totalEnergyWh === undefined || minRemainingBatteryPct === undefined) return;
+  const legs: BundleLegEnergy[] = [];
+  for (const row of root.per_leg_energy) {
+    const leg = asObject(row);
+    if (!leg) return;
+    const sequence = finiteValue(leg, 'leg_sequence');
+    const fromHubId = textValue(leg, 'from_hub_id');
+    const toHubId = textValue(leg, 'to_hub_id');
+    const distanceKm = finiteValue(leg, 'distance_km');
+    const pickedUpKg = finiteValue(leg, 'picked_up_kg');
+    const payloadKg = finiteValue(leg, 'leg_payload_kg');
+    const energyWh = finiteValue(leg, 'bundled_energy_wh');
+    const batteryEnergyWh = finiteValue(leg, 'battery_energy_wh');
+    const safeLimitWh = finiteValue(leg, 'safe_limit_wh');
+    const remainingBatteryPct = finiteValue(leg, 'remaining_battery_pct');
+    if (sequence === undefined || !fromHubId || !toHubId || distanceKm === undefined || pickedUpKg === undefined ||
+      payloadKg === undefined || energyWh === undefined || batteryEnergyWh === undefined || safeLimitWh === undefined ||
+      remainingBatteryPct === undefined || typeof leg.is_safe !== 'boolean') return;
+    legs.push({ sequence, fromHubId, toHubId, distanceKm, pickedUpKg, payloadKg, energyWh,
+      batteryEnergyWh, safeLimitWh, remainingBatteryPct, isSafe: leg.is_safe });
+  }
+  return { routeId, totalEnergyWh, minRemainingBatteryPct, legs };
 }
 
 export interface PostAnalyzeBundleCandidate {
@@ -52,6 +101,7 @@ export interface PostAnalyzeBundleCandidate {
   canFitInRemainingCapacity?: boolean;
   canPassEnergyCheck?: boolean;
   isEligibleToBundle?: boolean;
+  energyAnalysis?: BundleEnergyAnalysis;
 }
 
 export interface PostAnalyzeBundleCandidates {
@@ -66,6 +116,13 @@ export async function getPostAnalyzeBundleCandidatesApi(
     body: JSON.stringify({ orderId: input.orderId, droneId: input.droneId, routeId: input.routeId }),
   });
   const root = unwrap(response);
+  const responseRouteId = textValue(root, 'route_id', 'routeId');
+  const responseOrderId = textValue(asObject(root.primary_order) ?? {}, 'order_id', 'orderId');
+  const responseDroneId = textValue(asObject(root.drone) ?? {}, 'id', 'drone_id');
+  if ((responseRouteId && responseRouteId !== input.routeId) || (responseOrderId && responseOrderId !== input.orderId) ||
+    (responseDroneId && responseDroneId !== input.droneId)) {
+    throw new OperatorApiError('The bundle response does not match the confirmed route and resources.', 502, response);
+  }
   const rows = Array.isArray(response) ? response : root.available_bundle_candidates ?? root.availableBundleCandidates ?? root.candidate_orders ?? root.candidateOrders ?? root.candidates ?? root.data;
   if (!Array.isArray(rows)) {
     throw new OperatorApiError('The post-analyze consolidation API did not return available_bundle_candidates or a supported candidate list.', 502, response);
@@ -81,6 +138,7 @@ export async function getPostAnalyzeBundleCandidatesApi(
     seen.add(candidateId);
     candidates.push({
       orderId: candidateId,
+      energyAnalysis: mapBundleEnergy(item.energy_analysis, responseRouteId),
       payloadKg: finiteValue(item, 'payload_kg', 'payloadKg'),
       originHubId: textValue(item, 'pickup_relay_hub_id', 'pickupRelayHubId', 'origin_hub_id', 'originHubId') || undefined,
       destinationHubId: textValue(item, 'destination_hub_id', 'destinationHubId') || undefined,
