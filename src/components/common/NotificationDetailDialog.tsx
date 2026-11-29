@@ -96,42 +96,42 @@ function StandardDetails({ details, onZoom }: { details: NotificationStandardDet
   return (
     <div className="mt-3 space-y-3">
       {rows.length > 0 && (
-        <section className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Event details</h3>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+        <section className="rounded-lg border border-[var(--tech-border,var(--border))] bg-[var(--tech-surface-2,var(--surface-2))] p-4">
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tech-muted,var(--muted))]">Event details</h3>
+          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">
             {rows.map(([key, label]) => (
-              <div key={key} className="contents"><dt className="text-white/50">{label}</dt><dd className="break-words text-white">{String(details[key])}</dd></div>
+              <div key={key} className="contents"><dt className="text-[var(--tech-muted,var(--muted))]">{label}</dt><dd className="min-w-0 break-words font-medium text-[var(--tech-text,var(--text))]">{String(details[key])}</dd></div>
             ))}
           </dl>
-          {details.note && <p className="mt-2 text-[12px] text-white/60">Note: {details.note}</p>}
+          {details.note && <p className="mt-2 text-[12px] text-[var(--tech-muted,var(--muted))]">Note: {details.note}</p>}
         </section>
       )}
       {weather.length > 0 && (
-        <section className="rounded-xl border border-sky-400/20 bg-sky-400/[0.05] p-3">
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-300/80">Weather evidence</h3>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+        <section className="rounded-lg border border-[var(--tech-border,var(--border))] bg-[var(--tech-surface-2,var(--surface-2))] p-4">
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tech-muted,var(--muted))]">Weather evidence</h3>
+          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">
             {weather.map(([key, value]) => (
-              <div key={key} className="contents"><dt className="text-white/50">{WEATHER_LABELS[key] ?? key.replace(/_/g, ' ')}</dt><dd className="text-white">{String(value)}</dd></div>
+              <div key={key} className="contents"><dt className="text-[var(--tech-muted,var(--muted))]">{WEATHER_LABELS[key] ?? key.replace(/_/g, ' ')}</dt><dd className="text-[var(--tech-text,var(--text))]">{String(value)}</dd></div>
             ))}
           </dl>
         </section>
       )}
       {checklist.length > 0 && (
-        <section className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Checklist</h3>
+        <section className="rounded-lg border border-[var(--tech-border,var(--border))] bg-[var(--tech-surface-2,var(--surface-2))] p-4">
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tech-muted,var(--muted))]">Checklist</h3>
           <ul className="space-y-1 text-[13px]">
             {checklist.map((entry, index) => {
               const done = Boolean(entry.is_completed ?? entry.checked);
-              return <li key={index} className="flex items-start gap-2"><span aria-hidden="true" className={done ? 'text-emerald-400' : 'text-white/30'}>{done ? '\u2713' : '\u25CB'}</span><span className={done ? 'text-white' : 'text-white/70'}>{entry.item_name ?? entry.item ?? 'Item'}{entry.note ? ` \u2014 ${entry.note}` : ''}</span></li>;
+              return <li key={index} className="flex items-start gap-2"><span aria-hidden="true" className={done ? 'text-orange-500' : 'text-[var(--tech-subtle,var(--faint))]'}>{done ? '\u2713' : '\u25CB'}</span><span className={done ? 'text-[var(--tech-text,var(--text))]' : 'text-[var(--tech-text-secondary,var(--text))]'}>{entry.item_name ?? entry.item ?? 'Item'}{entry.note ? ` \u2014 ${entry.note}` : ''}</span></li>;
             })}
           </ul>
         </section>
       )}
       {details.proof_image_url && (
         <section>
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Proof image</h3>
-          <button type="button" className="block w-full overflow-hidden rounded-xl border border-white/10" onClick={() => onZoom(resolveImageUrl(details.proof_image_url as string))} aria-label="View proof image">
-            <img src={resolveImageUrl(details.proof_image_url)} alt="Proof" loading="lazy" className="max-h-64 w-full object-cover" />
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tech-muted,var(--muted))]">Proof image</h3>
+          <button type="button" className="block w-full overflow-hidden rounded-lg border border-[var(--tech-border,var(--border))]" onClick={() => onZoom(resolveImageUrl(details.proof_image_url as string))} aria-label="View proof image">
+            <img src={resolveImageUrl(details.proof_image_url)} alt="Proof" loading="lazy" className="max-h-64 w-full object-contain" />
           </button>
         </section>
       )}
@@ -153,13 +153,13 @@ function ContextCard({ title, data }: { title: string; data?: Record<string, unk
   if (!data) return null;
   const rows = Object.entries(data).filter(([key]) => !HIDDEN.has(key));
   return (
-    <section className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">{title}</h3>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+    <section className="rounded-lg border border-[var(--tech-border,var(--border))] bg-[var(--tech-surface-2,var(--surface-2))] p-4">
+      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tech-muted,var(--muted))]">{title}</h3>
+      <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">
         {rows.map(([key, value]) => (
           <div key={key} className="contents">
-            <dt className="text-white/50">{LABELS[key] ?? key.replace(/_/g, ' ')}</dt>
-            <dd className="break-words text-white">{formatValue(key, value)}</dd>
+            <dt className="text-[var(--tech-muted,var(--muted))]">{LABELS[key] ?? key.replace(/_/g, ' ')}</dt>
+            <dd className="min-w-0 break-words font-medium text-[var(--tech-text,var(--text))]">{formatValue(key, value)}</dd>
           </div>
         ))}
       </dl>
@@ -202,42 +202,47 @@ export function NotificationDetailDialog({ load, onOpenRelated, relatedLabel = '
 
   const n = detail?.notification;
   return (
-    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Notification details" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-[640px] overflow-y-auto rounded-2xl border border-white/10 bg-[#161217] p-5 text-white shadow-2xl" onClick={event => event.stopPropagation()}>
-        {!detail && !error && <p className="py-10 text-center text-sm text-white/60">Loading details…</p>}
-        {error && <p role="alert" className="py-6 text-center text-sm text-red-400">{error}</p>}
+    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Notification details" onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-[740px] flex-col overflow-hidden rounded-lg border border-[var(--tech-border,var(--border))] bg-[var(--tech-surface,var(--surface))] text-[var(--tech-text,var(--text))] shadow-2xl" onClick={event => event.stopPropagation()}>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--tech-border,var(--border))] px-5 py-4">
+          <h2 className="text-[18px] font-semibold">Notification details</h2>
+          <button type="button" onClick={onClose} aria-label="Close notification details" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[20px] leading-none text-[var(--tech-muted,var(--muted))] hover:bg-[var(--tech-surface-2,var(--surface-2))] hover:text-orange-500">×</button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {!detail && !error && <p className="py-10 text-center text-sm text-[var(--tech-muted,var(--muted))]">Loading details…</p>}
+        {error && <p role="alert" className="py-6 text-center text-sm text-red-500">{error}</p>}
         {n && detail && <>
-          <header className="mb-3">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-white/50">
+          <header className="mb-4">
+            <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--tech-muted,var(--muted))]">
               {n.notifications_type.replace(/_/g, ' ')} · {new Date(n.created_at).toLocaleString('en-GB')}
             </p>
-            <h2 className="mt-1 text-[17px] font-semibold">{n.title}</h2>
-            <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-white/80">{n.message}</p>
+            <h2 className="mt-1 text-[16px] font-semibold leading-6">{n.title}</h2>
+            <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[var(--tech-text-secondary,var(--text))]">{n.message}</p>
           </header>
 
           {detail.details && <StandardDetails details={detail.details} onZoom={setZoom} />}
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
             <ContextCard title="Order" data={detail.order} />
             <ContextCard title="Mission" data={detail.mission} />
             <ContextCard title="Drone" data={detail.drone} />
           </div>
 
           <section className="mt-4">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tech-muted,var(--muted))]">
               Evidence photos ({detail.evidence.length})
             </h3>
             {detail.evidence.length === 0
-              ? <p className="text-[13px] text-white/50">No evidence photos for this event.</p>
+              ? <p className="text-[13px] text-[var(--tech-muted,var(--muted))]">No evidence photos for this event.</p>
               : <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {detail.evidence.map(item => (
-                  <li key={item.url} className="overflow-hidden rounded-lg border border-white/10 bg-black/30">
+                  <li key={item.url} className="overflow-hidden rounded-lg border border-[var(--tech-border,var(--border))] bg-[var(--tech-surface-2,var(--surface-2))]">
                     <button type="button" className="block w-full" onClick={() => setZoom(resolveImageUrl(item.url))} aria-label={`View photo: ${item.stage_label}`}>
-                      <img src={resolveImageUrl(item.url)} alt={item.stage_label} loading="lazy" className="h-28 w-full object-cover" />
+                      <img src={resolveImageUrl(item.url)} alt={item.stage_label} loading="lazy" className="h-28 w-full object-contain" />
                     </button>
-                    <p className="px-2 py-1 text-[11px] text-white/70">
+                    <p className="px-2 py-1 text-[11px] text-[var(--tech-text-secondary,var(--text))]">
                       {item.stage_label}{item.from_this_notification ? ' · this event' : ''}
-                      {item.note ? <span className="block text-white/50">{item.note}</span> : null}
+                      {item.note ? <span className="block text-[var(--tech-muted,var(--muted))]">{item.note}</span> : null}
                     </p>
                   </li>
                 ))}
@@ -245,11 +250,12 @@ export function NotificationDetailDialog({ load, onOpenRelated, relatedLabel = '
           </section>
         </>}
 
-        <footer className="mt-5 flex justify-end gap-2">
+        </div>
+        <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[var(--tech-border,var(--border))] bg-[var(--tech-surface,var(--surface))] px-5 py-3">
           {onOpenRelated && detail && (
-            <button type="button" onClick={onOpenRelated} className="h-10 rounded-xl bg-emerald-500 px-4 text-[13px] font-semibold text-black hover:bg-emerald-400">{relatedLabel}</button>
+            <button type="button" onClick={onOpenRelated} className="h-9 rounded-md bg-orange-500 px-4 text-[13px] font-semibold text-black hover:bg-orange-600">{relatedLabel}</button>
           )}
-          <button type="button" onClick={onClose} className="h-10 rounded-xl border border-white/15 px-4 text-[13px] font-semibold text-white/80 hover:bg-white/[0.06]">Close</button>
+          <button type="button" onClick={onClose} className="h-10 rounded-lg border border-[var(--tech-border,var(--border))] px-4 text-[13px] font-semibold text-[var(--tech-text-secondary,var(--text))] hover:bg-[var(--tech-surface-2,var(--surface-2))]">Close</button>
         </footer>
       </div>
 

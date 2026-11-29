@@ -542,7 +542,7 @@ function canConfirmLandedMission(mission: TransitMission): boolean {
 const transitTableGrid =
 
   // Balanced columns; battery IDs and handling notes have room to wrap naturally.
-  "lg:grid-cols-[minmax(185px,1.12fr)_minmax(175px,1.05fr)_minmax(170px,1fr)_minmax(170px,1fr)_minmax(260px,1.58fr)_minmax(175px,1.03fr)] lg:items-center lg:gap-5";
+  "lg:grid-cols-[minmax(160px,1.12fr)_minmax(150px,1.05fr)_minmax(125px,1fr)_minmax(135px,1fr)_minmax(190px,1.58fr)_minmax(190px,1.05fr)] lg:items-center lg:gap-4";
 
 
 
@@ -967,6 +967,9 @@ export function TransitMissionsPage() {
   // second confirmation button, or synthetic success in the frontend.
 
   const confirmingArrivalIds = useRef<Set<string>>(new Set());
+  const [pendingArrivalIds, setPendingArrivalIds] = useState<Set<string>>(() => new Set());
+  const isArrivalPending = (mission: TransitMission): boolean =>
+    Boolean(mission.backendMissionId && pendingArrivalIds.has(mission.backendMissionId));
 
 
 
@@ -1006,13 +1009,14 @@ export function TransitMissionsPage() {
 
     }
 
-    if (confirmingArrivalIds.current.has(missionKey) || confirmArrivalMutation.isPending) return;
+    if (confirmingArrivalIds.current.has(missionKey)) return;
 
 
 
     const relay = confirmRoute === "RELAY";
 
     confirmingArrivalIds.current.add(missionKey);
+    setPendingArrivalIds(current => new Set(current).add(missionKey));
 
     try {
 
@@ -1037,7 +1041,7 @@ export function TransitMissionsPage() {
 
       });
 
-      setSelectedMissionId(null);
+      setSelectedMissionId(current => current === mission.id ? null : current);
 
       setConfirmedArrivalIds((ids) => ids.includes(confirmationKey) ? ids : [...ids, confirmationKey]);
       // Persist immediately, BEFORE React Query refetch can change the active leg.
@@ -1087,6 +1091,11 @@ export function TransitMissionsPage() {
     } finally {
 
       confirmingArrivalIds.current.delete(missionKey);
+      setPendingArrivalIds(current => {
+        const next = new Set(current);
+        next.delete(missionKey);
+        return next;
+      });
 
     }
 
@@ -1391,7 +1400,7 @@ export function TransitMissionsPage() {
 
         <div className="lg:overflow-x-auto">
 
-          <div className="lg:min-w-[1320px]">
+          <div className="lg:min-w-[1080px]">
 
         <div className={`
 
@@ -1485,15 +1494,9 @@ export function TransitMissionsPage() {
 
               const arrivalConfirmed = arrivalConfirmedFor(mission);
 
-              // React Query reports one in-flight mutation; only that mission's
-
-              // button should say "Confirming..." (others remain "Confirm").
-
-              const isConfirmingThisMission =
-
-                confirmArrivalMutation.isPending &&
-
-                confirmArrivalMutation.variables?.missionId === mission.backendMissionId;
+              // Only the mission being confirmed is disabled. Independent missions
+              // keep their own loading state, including overlapping requests.
+              const isConfirmingThisMission = isArrivalPending(mission);
 
 
 
@@ -1659,7 +1662,7 @@ export function TransitMissionsPage() {
 
                     {/* ACTIONS */}
 
-                    <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 lg:justify-end">
+                    <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 lg:flex-col lg:items-end">
 
                       {!isContinuationMission(mission) &&
                         (isFinalHubPendingArrival(mission) || canConfirmLandedMission(mission) || mission.status === "Incoming") &&
@@ -1681,7 +1684,7 @@ export function TransitMissionsPage() {
 
                               null ||
 
-                            confirmArrivalMutation.isPending
+                            isConfirmingThisMission
 
                           }
 
@@ -1697,7 +1700,7 @@ export function TransitMissionsPage() {
 
                           }
 
-                          className="h-9 shrink-0 rounded-md bg-orange-500 px-3 text-[13px] font-medium text-black hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="h-9 shrink-0 rounded-md bg-orange-500 px-3 lg:w-full text-[13px] font-medium text-black hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
 
                         >
 
@@ -1730,14 +1733,14 @@ export function TransitMissionsPage() {
                       {/* Relay steps: Confirm arrival → physically replace assigned battery → Ready → Dispatch. */}
                       {isContinuationMission(mission) &&
                         (mission.status === "Incoming" || mission.status === "At Hub" || mission.status === "Ready") && (
-                        <div className="flex min-w-0 flex-col items-start gap-2 lg:items-end">
+                        <div className="flex min-w-0 flex-col items-start gap-2 lg:w-full lg:items-end">
                           {!arrivalConfirmed && mission.status !== "Ready" ? (
                             <Button
                               type="button"
                               onClick={() => openProof(mission, "arrival")}
-                              disabled={!mission.backendMissionId || !canConfirmLandedMission(mission) || confirmArrivalMutation.isPending}
+                              disabled={!mission.backendMissionId || !canConfirmLandedMission(mission) || isConfirmingThisMission}
                               title="Confirm only after the drone has physically landed at this relay hub"
-                              className="h-9 min-w-[142px] rounded-md bg-orange-500 px-3 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:opacity-50"
+                              className="h-9 min-w-[142px] rounded-md lg:w-full bg-orange-500 px-3 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:opacity-50"
                             >
                               <Check size={14} />
                               {isConfirmingThisMission ? "Confirming..." : "Confirm arrival"}
@@ -1751,7 +1754,7 @@ export function TransitMissionsPage() {
                                 dispatchedRelayMissionIds.includes(arrivalKey(mission)) ||
                                 !arrivalConfirmed}
                               title="Dispatch next leg after confirming Ready"
-                              className="h-9 min-w-[142px] rounded-md bg-orange-500 px-3 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:opacity-50"
+                              className="h-9 min-w-[142px] rounded-md lg:w-full bg-orange-500 px-3 text-[12px] font-semibold text-black hover:bg-orange-600 disabled:opacity-50"
                             >
                               <ArrowRight size={14} />
                               {dispatchedRelayMissionIds.includes(arrivalKey(mission)) ? "Dispatched · syncing"
@@ -1768,7 +1771,7 @@ export function TransitMissionsPage() {
 
                           onClick={() => navigate("/technician/maintenance/alerts")}
 
-                          className="h-9 shrink-0 text-[12px] text-orange-500"
+                          className="h-9 shrink-0 text-[12px] text-orange-500 lg:w-full"
 
                           title="Review incident and maintenance alerts; do not dispatch an unsafe drone">
 
@@ -1788,7 +1791,7 @@ export function TransitMissionsPage() {
 
                             onClick={() => navigate("/technician/maintenance/alerts")}
 
-                            className="h-9 shrink-0 rounded-md bg-orange-500 px-3 text-[13px] font-medium text-black hover:bg-orange-600">
+                            className="h-9 shrink-0 rounded-md bg-orange-500 px-3 lg:w-full text-[13px] font-medium text-black hover:bg-orange-600 lg:h-auto lg:min-h-9 lg:whitespace-normal">
 
                             <ShieldCheck size={14} /> Open maintenance alerts
 
@@ -1812,7 +1815,7 @@ export function TransitMissionsPage() {
 
                         }
 
-                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-[var(--tech-border)] px-3 text-[13px] font-medium text-[var(--tech-text-secondary)] transition-colors hover:border-orange-500/50 hover:text-orange-500"
+                        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 lg:w-full rounded-md border border-[var(--tech-border)] px-3 text-[13px] font-medium text-[var(--tech-text-secondary)] transition-colors hover:border-orange-500/50 hover:text-orange-500"
 
                       >
 
@@ -3142,7 +3145,7 @@ export function TransitMissionsPage() {
             : "Attach a photo of the drone ready to depart this hub."}
           confirmLabel={proofTarget.action === "arrival" ? "Confirm arrival" : "Dispatch"}
           disabled={!proofMission || !proofMission.backendMissionId ||
-            (proofTarget.action === "arrival" && (confirmArrivalMutation.isPending || arrivalConfirmedFor(proofMission) || !canConfirmLandedMission(proofMission))) ||
+            (proofTarget.action === "arrival" && (isArrivalPending(proofMission) || arrivalConfirmedFor(proofMission) || !canConfirmLandedMission(proofMission))) ||
             (proofTarget.action === "dispatch" && (!isContinuationMission(proofMission) || dispatchingKey !== null || batterySwapMutation.isPending || dispatchMutation.isPending || dispatchedRelayMissionIds.includes(arrivalKey(proofMission)) || !["At Hub", "Ready"].includes(proofMission.status) || !arrivalConfirmedFor(proofMission) || (!batterySwappedFor(proofMission) && proofMission.status !== "Ready")))}
           onCancel={() => setProofTarget(null)} onConfirm={image => {
             const current = proofMission; const action = proofTarget.action; setProofTarget(null);
