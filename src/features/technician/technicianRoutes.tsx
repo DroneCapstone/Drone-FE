@@ -4,24 +4,29 @@ import {
   type RouteObject,
 } from "react-router-dom";
 
-import {
-  TechnicianDashboardPage,
-} from "./pages/TechnicianDashboardPage";
-import { FleetPage } from "./pages/FleetPage";
-import { TransitMissionsPage } from "./pages/TransitMissionsPage";
-import { BatteryManagementPage } from "./pages/BatteryManagementPage";
-import { BatteryDetailPage } from "./pages/BatteryDetailPage";
-import { DroneDetailPage } from "./pages/DroneDetailPage";
-import { OutboundDeliveriesPage } from "./pages/OutboundDeliveriesPage";
-import { DeliveryConfirmationsPage } from "./pages/DeliveryConfirmationsPage";
-import { MaintenancePage } from "./pages/MaintenancePage";
-import { HubSuppliesPage } from "./pages/HubSuppliesPage";
-import { MaintenanceAlertsPage } from "./pages/MaintenanceAlertsPage";
-import { WorkOrdersPage } from "./pages/WorkOrdersPage";
-import { WorkOrderDetailPage } from "./pages/WorkOrderDetailPage";
-import { TechnicianNotificationsPage } from "./pages/TechnicianNotificationsPage";
-import { TechnicianProfilePage } from "./pages/TechnicianProfilePage";
 import { TechnicianQueryProvider } from "./query/TechnicianQueryProvider";
+
+import { lazy, type ComponentType } from "react";
+
+/** Mỗi trang chỉ được tải khi người dùng mở route đó (code splitting theo trang). */
+const lazyPage = <TModule, TKey extends keyof TModule>(loader: () => Promise<TModule>, key: TKey) =>
+  lazy(() => loader().then((module) => ({ default: module[key] as ComponentType })));
+
+const TechnicianDashboardPage = lazyPage(() => import("./pages/TechnicianDashboardPage"), "TechnicianDashboardPage");
+const FleetPage = lazyPage(() => import("./pages/FleetPage"), "FleetPage");
+const TransitMissionsPage = lazyPage(() => import("./pages/TransitMissionsPage"), "TransitMissionsPage");
+const BatteryManagementPage = lazyPage(() => import("./pages/BatteryManagementPage"), "BatteryManagementPage");
+const BatteryDetailPage = lazyPage(() => import("./pages/BatteryDetailPage"), "BatteryDetailPage");
+const DroneDetailPage = lazyPage(() => import("./pages/DroneDetailPage"), "DroneDetailPage");
+const OutboundDeliveriesPage = lazyPage(() => import("./pages/OutboundDeliveriesPage"), "OutboundDeliveriesPage");
+const DeliveryConfirmationsPage = lazyPage(() => import("./pages/DeliveryConfirmationsPage"), "DeliveryConfirmationsPage");
+const MaintenancePage = lazyPage(() => import("./pages/MaintenancePage"), "MaintenancePage");
+const HubSuppliesPage = lazyPage(() => import("./pages/HubSuppliesPage"), "HubSuppliesPage");
+const MaintenanceAlertsPage = lazyPage(() => import("./pages/MaintenanceAlertsPage"), "MaintenanceAlertsPage");
+const WorkOrdersPage = lazyPage(() => import("./pages/WorkOrdersPage"), "WorkOrdersPage");
+const WorkOrderDetailPage = lazyPage(() => import("./pages/WorkOrderDetailPage"), "WorkOrderDetailPage");
+const TechnicianNotificationsPage = lazyPage(() => import("./pages/TechnicianNotificationsPage"), "TechnicianNotificationsPage");
+const TechnicianProfilePage = lazyPage(() => import("./pages/TechnicianProfilePage"), "TechnicianProfilePage");
 
 function TechnicianQueryBoundary() {
   return (

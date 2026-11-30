@@ -5,7 +5,7 @@ import {
   useTransform,
 } from "motion/react";
 
-import hubImage from "../../../assets/images/home/delivery-hub.png";
+import hubImage from "../../../assets/images/home/delivery-hub.webp";
 
 export function HubShowcaseSection() {
   const sectionRef = useRef<HTMLElement>(null);

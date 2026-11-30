@@ -1,28 +1,42 @@
-import { AdminFlightHistoryPage, AdminBatterySwapsPage, AdminMissionDetailPage, AdminPackageHistoryPage, AdminPackageDetailPage, AdminMaintenancePage, AdminMaintenanceDuePage, AdminWorkOrderDetailPage } from "./pages/operations/HistoryPages";
-import { AdminFlightReplayPage } from "./pages/operations/AdminFlightReplayPage";
-import { AdminReportsPage } from "./pages/reports/AdminReportsPage";
-import { NewBatteriesPage } from "./pages/replacement/NewBatteriesPage";
 import { useLocation } from "react-router-dom";
 import { Navigate, type RouteObject } from "react-router-dom";
-import { AdminDashboardPage } from "./pages/AdminDashboardPage";
-import { HubsPage } from "./pages/network/HubsPage";
-import { HubDetailPage } from "./pages/network/HubDetailPage";
-import { DronesPage } from "./pages/network/DronesPage";
-import { DroneDetailPage } from "./pages/network/DroneDetailPage";
-import { BatteriesPage } from "./pages/network/BatteriesPage";
-import { BatteryDetailPage } from "./pages/network/BatteryDetailPage";
-import { AdminUsersPage } from "./pages/users/AdminUsersPage";
-import { AdminUserDetailPage } from "./pages/users/AdminUserDetailPage";
-import { TransactionsPage } from "./pages/payments/TransactionsPage";
-import { RefundsPage } from "./pages/payments/RefundsPage";
-import { ExpensesPage } from "./pages/payments/ExpensesPage";
-import { AdminSettingsPage } from "./pages/system/AdminSettingsPage";
-import { ApprovalsPage } from "./pages/approvals/ApprovalsPage";
-import { SparePartsPage } from "./pages/network/SparePartsPage";
-import { SystemLogsPage } from "./pages/system/SystemLogsPage";
-import { ActivityLogPage } from "./pages/system/ActivityLogPage";
-import { AdminNotificationsPage } from "./pages/system/AdminNotificationsPage";
-import { AdminProfilePage } from "./pages/profile/AdminProfilePage";
+
+import { lazy, type ComponentType } from "react";
+
+/** Mỗi trang chỉ được tải khi người dùng mở route đó (code splitting theo trang). */
+const lazyPage = <TModule, TKey extends keyof TModule>(loader: () => Promise<TModule>, key: TKey) =>
+  lazy(() => loader().then((module) => ({ default: module[key] as ComponentType })));
+
+const AdminFlightHistoryPage = lazyPage(() => import("./pages/operations/HistoryPages"), "AdminFlightHistoryPage");
+const AdminBatterySwapsPage = lazyPage(() => import("./pages/operations/HistoryPages"), "AdminBatterySwapsPage");
+const AdminMissionDetailPage = lazyPage(() => import("./pages/operations/HistoryPages"), "AdminMissionDetailPage");
+const AdminPackageHistoryPage = lazyPage(() => import("./pages/operations/HistoryPages"), "AdminPackageHistoryPage");
+const AdminPackageDetailPage = lazyPage(() => import("./pages/operations/HistoryPages"), "AdminPackageDetailPage");
+const AdminMaintenancePage = lazyPage(() => import("./pages/operations/HistoryPages"), "AdminMaintenancePage");
+const AdminMaintenanceDuePage = lazyPage(() => import("./pages/operations/HistoryPages"), "AdminMaintenanceDuePage");
+const AdminWorkOrderDetailPage = lazyPage(() => import("./pages/operations/HistoryPages"), "AdminWorkOrderDetailPage");
+const AdminFlightReplayPage = lazyPage(() => import("./pages/operations/AdminFlightReplayPage"), "AdminFlightReplayPage");
+const AdminReportsPage = lazyPage(() => import("./pages/reports/AdminReportsPage"), "AdminReportsPage");
+const NewBatteriesPage = lazyPage(() => import("./pages/replacement/NewBatteriesPage"), "NewBatteriesPage");
+const AdminDashboardPage = lazyPage(() => import("./pages/AdminDashboardPage"), "AdminDashboardPage");
+const HubsPage = lazyPage(() => import("./pages/network/HubsPage"), "HubsPage");
+const HubDetailPage = lazyPage(() => import("./pages/network/HubDetailPage"), "HubDetailPage");
+const DronesPage = lazyPage(() => import("./pages/network/DronesPage"), "DronesPage");
+const DroneDetailPage = lazyPage(() => import("./pages/network/DroneDetailPage"), "DroneDetailPage");
+const BatteriesPage = lazyPage(() => import("./pages/network/BatteriesPage"), "BatteriesPage");
+const BatteryDetailPage = lazyPage(() => import("./pages/network/BatteryDetailPage"), "BatteryDetailPage");
+const AdminUsersPage = lazyPage(() => import("./pages/users/AdminUsersPage"), "AdminUsersPage");
+const AdminUserDetailPage = lazyPage(() => import("./pages/users/AdminUserDetailPage"), "AdminUserDetailPage");
+const TransactionsPage = lazyPage(() => import("./pages/payments/TransactionsPage"), "TransactionsPage");
+const RefundsPage = lazyPage(() => import("./pages/payments/RefundsPage"), "RefundsPage");
+const ExpensesPage = lazyPage(() => import("./pages/payments/ExpensesPage"), "ExpensesPage");
+const AdminSettingsPage = lazyPage(() => import("./pages/system/AdminSettingsPage"), "AdminSettingsPage");
+const ApprovalsPage = lazyPage(() => import("./pages/approvals/ApprovalsPage"), "ApprovalsPage");
+const SparePartsPage = lazyPage(() => import("./pages/network/SparePartsPage"), "SparePartsPage");
+const SystemLogsPage = lazyPage(() => import("./pages/system/SystemLogsPage"), "SystemLogsPage");
+const ActivityLogPage = lazyPage(() => import("./pages/system/ActivityLogPage"), "ActivityLogPage");
+const AdminNotificationsPage = lazyPage(() => import("./pages/system/AdminNotificationsPage"), "AdminNotificationsPage");
+const AdminProfilePage = lazyPage(() => import("./pages/profile/AdminProfilePage"), "AdminProfilePage");
 
 /** Old links from Dashboard and Battery Detail keep their query parameters. */
 function LegacyReplacementRedirect({ to }: { to: string }) {

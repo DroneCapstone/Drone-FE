@@ -3,9 +3,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import droneImage from "../../../assets/images/home/drone-3d.png";
-import hubScreen from "../../../assets/images/home/hub-screen.png";
-import droneFly from "../../../assets/images/home/fly.png";
+import droneImage from "../../../assets/images/home/drone-3d.webp";
+import hubScreen from "../../../assets/images/home/hub-screen.webp";
+import droneFly from "../../../assets/images/home/fly.webp";
 
 const slides = [
   {

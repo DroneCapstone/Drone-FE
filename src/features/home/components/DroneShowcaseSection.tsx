@@ -5,7 +5,7 @@ import {
   useTransform,
 } from "motion/react";
 
-import droneImage from "../../../assets/images/home/drone-3d.png";
+import droneImage from "../../../assets/images/home/drone-3d.webp";
 
 const specifications = [
   { label: "Purpose", value: "Package delivery" },

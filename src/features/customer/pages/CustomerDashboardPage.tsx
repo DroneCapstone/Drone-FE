@@ -23,13 +23,13 @@ import { Link } from "react-router-dom";
 
 import { useAuth } from "../../auth/hooks/useAuth";
 
-import activeDeliveryImage from "../../../assets/images/customer/active-delivery.png";
+import activeDeliveryImage from "../../../assets/images/customer/active-delivery.webp";
 import dashboardHeroImage from "../../../assets/images/customer/dashboard-hero.jpg";
-import expressDeliveryImage from "../../../assets/images/customer/express-delivery.png";
-import helpPoliciesImage from "../../../assets/images/customer/help-policies.png";
-import notificationsImage from "../../../assets/images/customer/notifications.png";
-import pricingServicesImage from "../../../assets/images/customer/pricing-services.png";
-import scheduledDeliveryImage from "../../../assets/images/customer/scheduled-delivery.png";
+import expressDeliveryImage from "../../../assets/images/customer/express-delivery.webp";
+import helpPoliciesImage from "../../../assets/images/customer/help-policies.webp";
+import notificationsImage from "../../../assets/images/customer/notifications.webp";
+import pricingServicesImage from "../../../assets/images/customer/pricing-services.webp";
+import scheduledDeliveryImage from "../../../assets/images/customer/scheduled-delivery.webp";
 
 import { customerDeliveryService } from "../services/customerDeliveryService";
 

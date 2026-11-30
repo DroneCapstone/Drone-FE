@@ -9,10 +9,10 @@ import {
   type ReactNode,
 } from "react";
 
-import deliveryHandoverImage from "../../../assets/images/customer/help-delivery-handover.png";
-import packageRulesImage from "../../../assets/images/customer/help-package-rules.png";
-import pricingPaymentImage from "../../../assets/images/customer/help-pricing-payment.png";
-import insurancePoliciesImage from "../../../assets/images/customer/help-insurance-policies.png";
+import deliveryHandoverImage from "../../../assets/images/customer/help-delivery-handover.webp";
+import packageRulesImage from "../../../assets/images/customer/help-package-rules.webp";
+import pricingPaymentImage from "../../../assets/images/customer/help-pricing-payment.webp";
+import insurancePoliciesImage from "../../../assets/images/customer/help-insurance-policies.webp";
 
 type HelpCategory =
   | "delivery"
