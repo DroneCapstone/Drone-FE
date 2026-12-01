@@ -28,6 +28,7 @@ import {
   type BatteryApi, type HubApi, type PartCategoryApi,
   type ReplacementRequestApi, type StockApi,
 } from '../../api/adminOperationsApi';
+import { adminUsersApi } from '../../api/adminUsersApi';
 // Legacy getReplacementRequests(), getAdminSupplyRecords() and localStorage demo stock
 // are intentionally not imported. Replacement Records reads/writes Backend only.
 type AdminEffectiveStatus = 'AWAITING_SUPPLY' | 'SUPPLIED' | 'RECEIVED' | 'REJECTED';
@@ -128,6 +129,7 @@ export function ApprovalsPage() {
   const [stockRows, setStockRows] = useState<StockApi[]>([]);
   const [hubs, setHubs] = useState<HubApi[]>([]);
   const [batteries, setBatteries] = useState<BatteryApi[]>([]);
+  const [technicianNames, setTechnicianNames] = useState<Map<string, string>>(() => new Map());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
@@ -143,9 +145,10 @@ export function ApprovalsPage() {
     setLoading(true);
     // The replacement list is independent of inventory/model lookups. A failed lookup must
     // not make all requests disappear; supply stays unavailable when required stock is unknown.
-    const [rr, cc, ss, hh, bb] = await Promise.allSettled([
+    const [rr, cc, ss, hh, bb, uu] = await Promise.allSettled([
       adminOperationsApi.replacementRequests(), adminOperationsApi.categories(),
       adminOperationsApi.stocks(), adminOperationsApi.hubs(), adminOperationsApi.batteries(),
+      adminUsersApi.listUsers(),
     ]);
     if (rr.status === 'fulfilled') setRaw(rr.value);
     else setRaw([]);
@@ -153,12 +156,16 @@ export function ApprovalsPage() {
     setStockRows(ss.status === 'fulfilled' ? ss.value : []);
     setHubs(hh.status === 'fulfilled' ? hh.value : []);
     setBatteries(bb.status === 'fulfilled' ? bb.value : []);
+    if (uu.status === 'fulfilled') {
+      setTechnicianNames(new Map(uu.value.map(user => [user.id, user.full_name.trim()])));
+    }
     const failures = [
       rr.status === 'rejected' ? `Replacement requests: ${apiError(rr.reason)}` : null,
       cc.status === 'rejected' ? `Spare part catalog: ${apiError(cc.reason)}` : null,
       ss.status === 'rejected' ? `Hub stock: ${apiError(ss.reason)}` : null,
       hh.status === 'rejected' ? `Hubs: ${apiError(hh.reason)}` : null,
       bb.status === 'rejected' ? `Batteries: ${apiError(bb.reason)}` : null,
+      uu.status === 'rejected' ? `User lookup: ${apiError(uu.reason)}` : null,
     ].filter(Boolean);
     setError(failures.join(' · ')); setLoading(false);
   }
@@ -194,7 +201,7 @@ export function ApprovalsPage() {
       && (!damagedBattery || b.battery_model === damagedBattery.battery_model)
       && b.id !== damagedBattery?.id)
     .map(b => ({ id: b.id, model: b.battery_model ?? '—' })) : [];
-  const droneModel = undefined; // ReplacementRequestOut does not expose Drone model.
+  const compatibleModels = partCategory?.compatible_drone_models?.filter(Boolean).join(', ');
   const suggestedId = request?.type === 'PART' ? matchedParts[0]?.id ?? ''
     : matchedBatteries.length === 1 ? matchedBatteries[0].id : '';
   const chosenId = selectedItemId || suggestedId;
@@ -206,11 +213,21 @@ export function ApprovalsPage() {
     : Boolean(chosenPart?.active && chosenPart.quantity >= (request?.quantity ?? 0)));
   const item = (entry: ReplacementRequest) => entry.type === 'PART'
     ? categoryRows.find(p => `PART-${p.id}` === entry.partId)?.name ?? raw.find(r => String(r.request_id) === entry.id)?.part_name ?? entry.partId ?? 'Spare part'
-    : `Battery ${entry.batteryId ?? '—'}`;
+    : 'Battery';
+  const technicianName = (id: string) => technicianNames.get(id) || '—';
+  const damagedItemDetail = (entry: ReplacementRequest) => {
+    if (entry.type === 'BATTERY') {
+      if (!entry.batteryId) return 'Battery ID not recorded';
+      const model = batteries.find(b => b.id === entry.batteryId)?.battery_model;
+      return model ? `${entry.batteryId} · ${model}` : entry.batteryId;
+    }
+    const models = categoryRows.find(p => `PART-${p.id}` === entry.partId)?.compatible_drone_models?.filter(Boolean);
+    return entry.droneId || (models?.length ? `Compatible: ${models.join(', ')}` : 'Drone ID not recorded');
+  };
   const hubName = (id: string) => hubs.find(h => String(h.id) === id)?.name ?? `Hub ${id}`;
   const visible = requests.filter(entry => (type === 'ALL' || type === entry.type)
     && (filter === 'ALL' || filter === effectiveStatus(entry))
-    && `${entry.id} ${entry.technician} ${entry.droneId} ${entry.batteryId} ${entry.reason} ${item(entry)}`.toLowerCase().includes(query.trim().toLowerCase()));
+    && `${entry.id} ${entry.technician} ${technicianName(entry.technician)} ${entry.droneId} ${entry.batteryId} ${entry.reason} ${item(entry)} ${damagedItemDetail(entry)}`.toLowerCase().includes(query.trim().toLowerCase()));
   const count = (state: AdminEffectiveStatus) => requests.filter(entry => effectiveStatus(entry) === state).length;
   function openRequest(entry: ReplacementRequest) {
     const next = new URLSearchParams(params); next.set('request', entry.id); setParams(next);
@@ -307,9 +324,9 @@ export function ApprovalsPage() {
 
               <TableCell><strong>{entry.id}</strong><small>{time(entry.createdAt)}</small></TableCell>
 
-              <TableCell><strong>{item(entry)}</strong><small>{entry.droneId ?? entry.batteryId ?? '—'}</small></TableCell>
+              <TableCell><strong>{item(entry)}</strong></TableCell>
 
-              <TableCell>{hubName(entry.hubId)}</TableCell><TableCell>{entry.technician}</TableCell><TableCell>{entry.quantity}</TableCell>
+              <TableCell>{hubName(entry.hubId)}</TableCell><TableCell>{technicianName(entry.technician)}</TableCell><TableCell>{entry.quantity}</TableCell>
 
               <TableCell><ReplacementStatusText status={entryStatus} /></TableCell>
 
@@ -421,9 +438,9 @@ export function ApprovalsPage() {
 
                 <ReadOnlyFact label="Request ID" value={request.id} />
 
-                <ReadOnlyFact label="Technician" value={request.technician} />
+                <ReadOnlyFact label="Technician" value={technicianName(request.technician)} />
 
-                <ReadOnlyFact label={request.type === 'PART' ? 'Drone ID' : 'Damaged Battery ID'} value={request.type === 'PART' ? request.droneId ?? '—' : request.batteryId ?? '—'} />
+                <ReadOnlyFact label={request.type === 'PART' ? 'Drone ID' : 'Damaged Battery ID'} value={request.type === 'PART' ? request.droneId ?? 'Not recorded' : request.batteryId ?? 'Not recorded'} />
 
                 <ReadOnlyFact label="Receiving Hub" value={hubName(request.hubId)} />
 
@@ -431,7 +448,7 @@ export function ApprovalsPage() {
 
                 <ReadOnlyFact label="Quantity" value={request.quantity} />
 
-                {request.type === 'PART' && <ReadOnlyFact label="Drone model" value={droneModel ?? 'Unknown'} />}
+                {request.type === 'PART' && <ReadOnlyFact label="Compatible drone models" value={compatibleModels || '—'} />}
 
                 {workOrderId && <ReadOnlyFact label="Work Order" value={workOrderId} />}
 
