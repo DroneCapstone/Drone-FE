@@ -1116,17 +1116,19 @@ export function CreateMissionPage() {
         {step === 1 && (
           <div className="mission-step-stack">
           <OperatorPanel title="Order information">
-            <div className="fields two">
+            <div className="fields two mission-order-info-grid">
+              {/* Customer field hidden from Operator by design.
+                <label><span>Customer</span><input value={order.customerName} readOnly /></label>
+              */}
               <label><span>Order</span><input value={order.id} readOnly /></label>
-              <label><span>Customer</span><input value={order.customerName} readOnly /></label>
               <label><span>Delivery mode</span><input value={order.deliveryMode} readOnly /></label>
-              <div className="operator-receipt-field-group">
+              <label><span>Package</span><input value={`${order.packageLabel} · ${order.payloadKg} kg`} readOnly /></label>
+              <label><span>{isReplanning ? 'Recovery hub' : 'Origin hub'}</span><input value={originHubLabel} readOnly /></label>
+              <label><span>Destination hub</span><input value={destinationHubLabel} readOnly /></label>
+              <div className="operator-receipt-field-group mission-order-info-receipt">
                 <span>Origin package</span>
                 <PackageReceipt key={order.id} order={order} variant="field" />
               </div>
-              <label><span>{isReplanning ? 'Recovery hub' : 'Origin hub'}</span><input value={originHubLabel} readOnly /></label>
-              <label><span>Destination hub</span><input value={destinationHubLabel} readOnly /></label>
-              <label><span>Package</span><input value={`${order.packageLabel} · ${order.payloadKg} kg`} readOnly /></label>
               <label><span>Estimated delivery</span><input value={formatDeliveryWindow(order)} readOnly /></label>
             </div>
             {!hasOrderHubs && (
