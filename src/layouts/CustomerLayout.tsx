@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { Loading } from "../components/common/Loading";
 import { Outlet } from "react-router-dom";
 
 import { CustomerHeader } from "../features/customer/components/CustomerHeader";
@@ -12,7 +14,9 @@ export function CustomerLayout() {
         <CustomerHeader />
 
         <main className="relative z-10 pt-[72px]">
-          <Outlet />
+          <Suspense fallback={<Loading label="Loading…" />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 

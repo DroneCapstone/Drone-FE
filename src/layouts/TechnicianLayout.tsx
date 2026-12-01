@@ -1,7 +1,5 @@
-import {
-  useEffect,
-  useState,
-} from "react";
+import { useEffect, useState, Suspense } from "react";
+import { Loading } from "../components/common/Loading";
 
 import {
   Outlet,
@@ -109,7 +107,9 @@ export function TechnicianLayout() {
         />
 
         <main className="min-h-[calc(100vh-68px)]">
-          <Outlet />
+          <Suspense fallback={<Loading label="Loading…" />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

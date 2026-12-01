@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
+import { Loading } from "../components/common/Loading";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Outlet, useLocation } from "react-router-dom";
 import { OperatorHeader } from "../components/common/Header/OperatorHeader";
@@ -59,7 +60,9 @@ export function OperatorLayout() {
                 exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
                 transition={{ duration: 0.16, ease: "easeOut" }}
               >
-                <Outlet />
+                <Suspense fallback={<Loading label="Loading…" />}>
+                  <Outlet />
+                </Suspense>
               </motion.div>
             </AnimatePresence>
           </main>

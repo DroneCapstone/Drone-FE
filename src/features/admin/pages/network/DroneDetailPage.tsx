@@ -5,7 +5,7 @@ import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { ArrowLeft, BatteryCharging, Pencil } from 'lucide-react';
 import { ActionButton } from '../../../../components/ui/ActionButton';
 import { Dialog, DialogTitle } from '../../../../components/ui/Dialog';
 import { AdminDialogContent as DialogContent } from '../../components/AdminDialogContent';
@@ -41,6 +41,8 @@ export function DroneDetailPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(false);
+  const [adjustingBattery, setAdjustingBattery] = useState(false);
+  const [batteryDraft, setBatteryDraft] = useState({ pct: 100, reason: '' });
   const [draft, setDraft] = useState({ name: '', payload: 0, speed: 0, hub: '' });
 
   async function refresh() {
@@ -82,6 +84,17 @@ export function DroneDetailPage() {
     try {
       await adminOperationsApi.updateDrone(drone.id, { name: draft.name.trim(), payload_capacity_kg: draft.payload, max_speed: draft.speed, current_hub_id: hub.id });
       setEditing(false); setNotice('Drone updated successfully.'); await refresh();
+    } catch (cause) { setError(apiError(cause)); }
+    finally { setSaving(false); }
+  }
+  async function saveBattery(event: FormEvent) {
+    event.preventDefault();
+    if (!drone || saving) return;
+    if (!Number.isInteger(batteryDraft.pct) || batteryDraft.pct < 0 || batteryDraft.pct > 100) { setError('Battery level must be a whole number from 0 to 100.'); return; }
+    setSaving(true); setError('');
+    try {
+      await adminOperationsApi.setDroneBatteryLevel(drone.id, batteryDraft.pct, batteryDraft.reason);
+      setAdjustingBattery(false); setNotice(`Battery level set to ${batteryDraft.pct}%.`); await refresh();
     } catch (cause) { setError(apiError(cause)); }
     finally { setSaving(false); }
   }
@@ -129,7 +142,8 @@ export function DroneDetailPage() {
             <DetailRow label="Operational status">{drone.status}</DetailRow>
             <DetailRow label="Admin state"><DetailBadge tone={adminActive(drone.admin_state) ? 'green' : 'gray'}>{drone.admin_state}</DetailBadge></DetailRow>
             <DetailRow label="Current Hub">{drone.current_hub_name ?? hubName}</DetailRow>
-            <DetailRow label="Battery level">{drone.battery_level_pct == null ? '—' : `${drone.battery_level_pct}%`}</DetailRow>
+            <DetailRow label="Battery level"><span className="inline-flex items-center gap-2">{drone.battery_level_pct == null ? '—' : `${drone.battery_level_pct}%`}
+              <button type="button" className="dd-edit-btn" disabled={!drone.installed_battery_id || flying(drone.status)} title={flying(drone.status) ? 'Cannot change battery level while the drone is in flight' : !drone.installed_battery_id ? 'No battery installed' : 'Adjust battery level'} onClick={() => { setBatteryDraft({ pct: drone.battery_level_pct ?? 100, reason: '' }); setError(''); setAdjustingBattery(true); }}><BatteryCharging size={15}/> Adjust</button></span></DetailRow>
             <DetailRow label="Installed battery">{drone.installed_battery_id ? <Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(drone.installed_battery_id)}`}>{drone.installed_battery_id}</Link> : '—'}</DetailRow>
           </div></DetailCard><DetailCard title="Maintenance status"><div className="dd-rows">
             <DetailRow label="Schedule">{ms?.schedule_status ?? '—'}</DetailRow><DetailRow label="Open work orders">{ms?.open_work_orders ?? 0}</DetailRow>
@@ -161,6 +175,16 @@ export function DroneDetailPage() {
       </div>
       {error && <p className="px-5 text-xs text-red-500" role="alert">{error}</p>}
       <div className="form-actions border-t border-border p-5"><ActionButton variant="secondary" onClick={() => setEditing(false)}>Cancel</ActionButton><ActionButton type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</ActionButton></div>
+    </form></DialogContent>}</Dialog>
+    <Dialog open={adjustingBattery} onOpenChange={(open) => !open && setAdjustingBattery(false)}>{drone && adjustingBattery && <DialogContent><form onSubmit={(event) => void saveBattery(event)}>
+      <div className="border-b border-border p-5"><DialogTitle className="text-lg font-semibold">Adjust battery level — {drone.id}</DialogTitle></div>
+      <div className="fields p-5">
+        <p className="text-sm text-muted-foreground">Current: {drone.battery_level_pct ?? '—'}%. This also updates the installed battery ({drone.installed_battery_id ?? '—'}) and is recorded in the activity log.</p>
+        <label><span>New battery level (%)</span><input type="number" min={0} max={100} step={1} required value={batteryDraft.pct} onChange={(e) => setBatteryDraft({ ...batteryDraft, pct: Number(e.target.value) })}/></label>
+        <label><span>Reason (optional)</span><input maxLength={255} value={batteryDraft.reason} placeholder="e.g. Post-test discharge, calibration" onChange={(e) => setBatteryDraft({ ...batteryDraft, reason: e.target.value })}/></label>
+      </div>
+      {error && <p className="px-5 text-xs text-red-500" role="alert">{error}</p>}
+      <div className="form-actions border-t border-border p-5"><ActionButton variant="secondary" onClick={() => setAdjustingBattery(false)}>Cancel</ActionButton><ActionButton type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save battery level'}</ActionButton></div>
     </form></DialogContent>}</Dialog>
   </AdminPageShell>;
 }

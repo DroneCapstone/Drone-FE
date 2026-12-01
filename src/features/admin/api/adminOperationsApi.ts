@@ -152,6 +152,8 @@ export const adminOperationsApi = {
   droneSummary: () => get<DroneSummaryApi>('/admin/fleet/drones/summary'),
   updateDrone: (id: string, data: DroneUpdateApi) => send<unknown>(`/admin/fleet/drones/${encodeURIComponent(id)}`, 'PUT', data),
   setDroneActive: (id: string, isActive: boolean) => send<unknown>(`/admin/fleet/drones/${encodeURIComponent(id)}/admin-state`, 'PATCH', { admin_state: isActive ? 'ACTIVE' : 'INACTIVE' }),
+  /** Admin chỉnh % pin của drone (0-100); backend cập nhật cả pin đang lắp trên drone. */
+  setDroneBatteryLevel: (id: string, batteryLevelPct: number, reason?: string) => send<unknown>(`/admin/fleet/drones/${encodeURIComponent(id)}/battery-level`, 'PATCH', { battery_level_pct: batteryLevelPct, reason: reason?.trim() || undefined }),
   droneMaintenance: (id: string) => get<DroneMaintenanceApi>(`/admin/fleet/drones/${encodeURIComponent(id)}/maintenance`),
   droneWorkOrders: async (id: string) => apiList<WorkOrderApi>(await get<unknown>(`/admin/fleet/drones/${encodeURIComponent(id)}/work-orders`), 'Work orders'),
   droneFlights: (id: string) => get<FlightHistoryApi>(`/admin/fleet/drones/${encodeURIComponent(id)}/flight-history`),

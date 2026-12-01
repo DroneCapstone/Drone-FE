@@ -6,9 +6,9 @@ import {
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-import droneImage from "../../../assets/images/home/drone-3d.png";
-import hubImage from "../../../assets/images/home/delivery-hub.png";
-import droneArrive from "../../../assets/images/home/drone-arrive.png";
+import droneImage from "../../../assets/images/home/drone-3d.webp";
+import hubImage from "../../../assets/images/home/delivery-hub.webp";
+import droneArrive from "../../../assets/images/home/drone-arrive.webp";
 
 gsap.registerPlugin(ScrollTrigger);
 

@@ -15,9 +15,9 @@ import {
 
 import { Link } from "react-router-dom";
 
-import activeDeliveryImage from "../../../assets/images/customer/active-delivery.png";
-import expressDeliveryImage from "../../../assets/images/customer/express-delivery.png";
-import scheduledDeliveryImage from "../../../assets/images/customer/scheduled-delivery.png";
+import activeDeliveryImage from "../../../assets/images/customer/active-delivery.webp";
+import expressDeliveryImage from "../../../assets/images/customer/express-delivery.webp";
+import scheduledDeliveryImage from "../../../assets/images/customer/scheduled-delivery.webp";
 
 import {
   PACKAGE_SIZE_RULES,
