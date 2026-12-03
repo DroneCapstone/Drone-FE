@@ -16,14 +16,22 @@
   font-weight: 750;
   color: var(--text);
 }
-.mission-weather-panel-heading select {
-  font: inherit;
-  font-size: 11px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 6px 9px;
+/* Use the shared Operator control baseline for both weather dropdowns. */
+.operator-app .main-column .page-content .mission-weather-panel-heading .mission-weather-select[role="combobox"] {
+  height: var(--op-control, 40px);
+  min-height: var(--op-control, 40px);
+  max-width: 100%;
+  font-family: var(--op-font);
+  font-size: var(--op-body, 13px);
+  font-weight: 400;
+  line-height: 1.45;
+  border-radius: var(--op-control-radius, 6px);
+}
+.operator-app .main-column .page-content .mission-weather-panel-heading .mission-weather-select[role="combobox"] > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .mission-weather-panel-primary {
   display: flex;

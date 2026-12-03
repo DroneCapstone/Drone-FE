@@ -1,4 +1,7 @@
 import { MissionWeatherConditions } from './MissionWeatherConditions';
+import { MissionRouteExplanation } from './MissionRouteExplanation';
+import { findRawRoute, record, text } from './missionAnalysisEvidence';
+import { calculateRouteTiming } from '../../utils/missionTiming';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ActionButton } from '../../../../components/ui/ActionButton';
@@ -6,7 +9,7 @@ import { OperatorLoadingState } from '../../components/OperatorLoadingState';
 import { OperatorPanel } from '../../components/OperatorPanel';
 import { useMissionListQuery, useMissionPlanningAnalysisQuery } from '../../hooks/useMissionQueries';
 import { useOperatorOrderQuery } from '../../hooks/useOrderQueries';
-import type { RouteLegSnapshot, RouteOption, RoutePlanningExplanation } from '../../types/operator';
+import type { RouteLegSnapshot, RouteOption } from '../../types/operator';
 import { formatBackendLabel, formatHubName, formatRouteName } from '../../utils/displayEnglish';
 import { getEnergyFeasibility } from '../../utils/droneEligibility';
 import { loadMissionDraft, updateMissionDraftRoute } from '../../utils/missionDraftStorage';
@@ -31,25 +34,6 @@ function routePath(route: RouteOption): string | undefined {
     return hubs.filter(Boolean).map(formatHubName).join(' → ');
   }
   return route.routeString ? formatRouteName(route.routeString.split('(')[0].trim()) : undefined;
-}
-
-function readableAiText(value: string, route?: RouteOption): string {
-  const text = formatBackendLabel(value).replace(/\b([vV])\s*\^\s*2\b/g, '$1²');
-  if (!route?.flightSpeedMps) return text;
-  return text.replace(/\bCruise speed\s+\d+(?:\.\d+)?\s*m\/s\b/i,
-    `Cruise speed ${formatAmount(route.flightSpeedMps * 3.6, 1)} km/h`);
-}
-
-/** Never create a ranking explanation that the planning API did not provide. */
-function conclusionForRoute(route: RouteOption, decision?: RoutePlanningExplanation): string | undefined {
-  if (route.recommended) {
-    const reasons = decision?.reasonsSelected ?? [];
-    const selectedReason = reasons.find((reason) => /cruise|speed|aerodynamic|drag|efficien/i.test(reason)) || reasons[0];
-    return selectedReason ? readableAiText(selectedReason, route) : undefined;
-  }
-  const compared = route.comparisonVsRecommended?.differenceSummary;
-  if (compared) return readableAiText(compared, route);
-  return undefined;
 }
 
 function shapFactorLabel(feature: string): string {
@@ -128,6 +112,7 @@ function routeFeasibility(route: RouteOption): string {
 
 export function MissionAnalysisPage() {
   const navigate = useNavigate();
+  const [analysisOpenedAt] = useState(() => new Date());
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: missions = [] } = useMissionListQuery();
   const returnToMission = searchParams.get('returnTo') === 'mission-create';
@@ -201,8 +186,20 @@ export function MissionAnalysisPage() {
     : [];
   const maxShap = Math.max(0.000001, ...shapValues.map(([, value]) => Math.abs(value)));
   const legs = route.legDetails ?? [];
-  const conclusion = conclusionForRoute(route, planningAnalysis?.routeExplanation);
+  const rawRoute = findRawRoute(planningAnalysis?.raw, route.id);
   const feasible = routeFeasibility(route);
+  // Match the Create Mission timing helper; never use a different mission's schedule.
+  // For a cross-hub positioning route the origin of the offsets is not documented.
+  const crossHub = rawRoute?.is_cross_hub === true || route.legDetails?.some(leg => leg.is_dispatch || leg.leg_type === 'DISPATCH');
+  const rawDeparture = text(rawRoute?.planned_departure_at ?? rawRoute?.plannedDepartureAt);
+  const matchedMission = !returnToMission && selectedMission?.orderId === contextOrderId &&
+    selectedMission.droneId === contextDroneId && selectedMission.routeId === route.id
+    ? selectedMission : undefined;
+  const plannedDeparture = crossHub ? undefined : rawDeparture ?? (
+    returnToMission && order?.id === contextOrderId && Number.isFinite(route.predictedDurationMin) && route.predictedDurationMin > 0
+      ? calculateRouteTiming(order, route, analysisOpenedAt).plannedStartAt
+      : matchedMission?.plannedStartAt
+  );
 
   return <AiPageShell active="/operator/ai/mission-analysis">
     {!returnToMission && hasQueryContext && queryMission && <div className="ai-context-banner">
@@ -231,6 +228,8 @@ export function MissionAnalysisPage() {
       })}
     </div>
 
+    <MissionRouteExplanation route={route} routes={routeOptions} decision={planningAnalysis?.routeExplanation} rawRoute={rawRoute} deliveryMode={order?.deliveryMode} />
+
     <div className="mission-ai-evidence">
       <div className="mission-ai-evidence-top">
         <section className="mission-ai-evidence-shap" aria-label="SHAP Energy Analysis">
@@ -238,7 +237,12 @@ export function MissionAnalysisPage() {
           {shapValues.length ? <div className="mission-ai-evidence-shap-list">
             {shapValues.map(([feature, value]) => {
               const input = shapInputForFeature(route, feature);
-              return <div className="mission-ai-evidence-factor" key={feature}>
+              const normalized = feature.toLowerCase().replace(/[\s_-]/g, '');
+              const impact = route.aiExplanation?.featureContributions.map(record).find(item => {
+                const name = text(item?.feature)?.toLowerCase().replace(/[\s_-]/g, '');
+                return name === normalized || (normalized === 'relativewindangle' && name === 'wind');
+              });
+              return <div className="mission-ai-evidence-factor" key={feature} title={text(impact?.impact)}>
                 <div className="mission-ai-evidence-factor-label">
                   <span>{shapFactorLabel(feature)}{input && <small> · {input}</small>}</span>
                   <strong className={value > 0 ? 'positive' : value < 0 ? 'negative' : ''}>{value > 0 ? '+' : ''}{formatAmount(value)} Wh</strong>
@@ -247,9 +251,10 @@ export function MissionAnalysisPage() {
               </div>;
             })}
           </div> : <p className="mission-ai-evidence-muted">No SHAP contributions are available for this route.</p>}
+
         </section>
 
-        <MissionWeatherConditions route={route} isLoading={isPlanningAnalysisFetching} />
+        <MissionWeatherConditions key={route.id} route={route} rawRoute={rawRoute} plannedDeparture={plannedDeparture} isLoading={isPlanningAnalysisFetching} />
       </div>
 
       <section className="mission-ai-evidence-battery" aria-label="Route Feasibility and Battery Plan">
@@ -290,10 +295,6 @@ export function MissionAnalysisPage() {
         </div> : <p className="mission-ai-evidence-muted">Leg-level energy consumption is not available for this route.</p>}
       </section>
 
-      {conclusion && <div className="mission-ai-final-conclusion" key={route.id}>
-        <strong>Analysis Conclusion</strong>
-        <span>{conclusion}</span>
-      </div>}
     </div>
 
     {returnToMission && <div className="ai-context-actions mission-ai-footer-actions">
