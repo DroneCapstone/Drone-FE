@@ -10,7 +10,7 @@ export function MissionJustification({ kind, value, onChange, readOnly = false }
   const target = kind === 'route' ? 'AI-recommended route' : `selected ${kind}`;
   const error = !isValidJustification(value)
     ? !value.trim() ? `Please provide a reason for changing the ${target}.`
-      : 'Please provide a specific justification (at least 30 characters and 5 distinct words).'
+      : 'Please enter at least 6 characters.'
     : '';
   return <div className="mission-justification fields">
     <label htmlFor={id}>
