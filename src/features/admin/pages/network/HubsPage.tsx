@@ -1,3 +1,4 @@
+import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
@@ -206,11 +207,12 @@ export function HubsPage() {
           }
           meta={`${visible.length} of ${hubs.length} hubs`}
         />
-        <div className="table-wrap">
+        <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, status])}>{(start, end) => (
+<div className="table-wrap">
           <OperatorTable className="admin-pinned-actions">
             <TableHeader><TableRow><TableHead>Hub</TableHead><TableHead>Area</TableHead><TableHead>Status</TableHead><TableHead>Drones</TableHead><TableHead>Batteries</TableHead><TableHead>Technicians</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
             <TableBody>
-              {visible.map((hub) => (
+              {visible.slice(start, end).map((hub) => (
                 <TableRow key={hub.id}>
                   <TableCell><strong>{hub.name}</strong><small>{hub.code}</small></TableCell>
                   <TableCell><strong>{hub.area}</strong><small>{hub.address}</small></TableCell>
@@ -230,6 +232,7 @@ export function HubsPage() {
             </TableBody>
           </OperatorTable>
         </div>
+)}</AdminTablePagination>
       </OperatorPanel>
       </>}
 
