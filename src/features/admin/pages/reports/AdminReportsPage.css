@@ -33,8 +33,6 @@
 .admin-reports .report-reasons-heading { color: var(--report-muted); font-size: 12px; margin-bottom: 12px; }
 .admin-reports .report-reasons-heading > span:last-child { text-align: right; }
 .admin-reports .report-reason-share { margin-left: 8px; color: var(--report-muted); font-weight: 400; }
-.admin-reports .report-cancellation-summary { color: var(--report-muted); font-size: 12px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--report-border); }
-.admin-reports .report-cancellation-summary + .report-details { border-top: 0; margin-top: 8px; padding-top: 0; }
 .admin-reports .report-track { height: 7px; border-radius: 2px; background: var(--admin-surface-3, var(--surface-2, #eef0f3)); overflow: hidden; }
 .admin-reports .report-track > div { height: 100%; background: #ff6b00; border-radius: 2px; }
 .admin-reports .report-exports { display: grid; }
@@ -88,3 +86,9 @@
 .admin-reports .report-pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 16px; color: var(--report-muted); font-size: 13px; }
 .admin-reports .report-pagination > div { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 520px) { .admin-reports .report-rating-row { grid-template-columns: 35px minmax(0,1fr) 45px 52px; gap: 6px; padding: 6px 4px; font-size: 12px; } .admin-reports .report-tabs button { font-size: 13px; padding: 8px 10px; } }
+
+/* Expand the same cancellation chart, matching the compact SHAP control. */
+.admin-reports .report-reasons-toggle-row { display: flex; justify-content: center; margin-top: 12px; }
+.admin-reports .report-reasons-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 5px; background: transparent; color: var(--report-muted); font: inherit; font-size: 12px; font-weight: 500; padding: 8px 12px; cursor: pointer; }
+.admin-reports .report-reasons-toggle:hover { color: var(--report-text); background: var(--admin-surface-3, var(--surface-2, #eef0f3)); }
+.admin-reports .report-reasons-toggle:focus-visible { outline: 2px solid #ff6b00; outline-offset: 2px; }

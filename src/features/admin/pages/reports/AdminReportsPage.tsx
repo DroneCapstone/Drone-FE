@@ -4,7 +4,7 @@ import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminDateRangePicker } from '../../components/AdminDateRangePicker';
 import { AdminSelect } from '../../components/AdminSelect';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, MessageSquare, Plane, RotateCw, Star, Wallet } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Download, FileSpreadsheet, MessageSquare, Plane, RotateCw, Star, Wallet } from 'lucide-react';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { AdminPageShell } from '../../components/AdminPageShell';
 import { AdminApiError } from '../../api/adminOperationsApi';
@@ -107,6 +107,7 @@ export function AdminReportsPage() {
 
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [showAllCancellationReasons, setShowAllCancellationReasons] = useState(false);
   const [status, setStatus] = useState<MissionReportStatus>('');
   const [downloading, setDownloading] = useState<ReportKind | null>(null);
   const [downloadError, setDownloadError] = useState('');
@@ -151,18 +152,16 @@ export function AdminReportsPage() {
           <DailyChart rows={data.map(row => ({ date: row.date, values: [row.completed, row.failed, row.cancelled] }))} labels={series} />
         </>}</ReportContent>}</Panel>
       </div>
-      <div className="report-section-head report-range-head"><h2>Cancellation statistics</h2><div className="report-range"><AdminDateRangePicker label="Cancellation date range" from={from} to={to} onChange={(start, end) => { setFrom(start); setTo(end); }} /><button type="button" className="button button-secondary" onClick={() => { setFrom(''); setTo(''); }}>Clear</button></div></div>
+      <div className="report-section-head report-range-head"><h2>Cancellation statistics</h2><div className="report-range"><AdminDateRangePicker label="Cancellation date range" from={from} to={to} onChange={(start, end) => { setFrom(start); setTo(end); setShowAllCancellationReasons(false); }} /><button type="button" className="button button-secondary" onClick={() => { setFrom(''); setTo(''); setShowAllCancellationReasons(false); }}>Clear</button></div></div>
       {invalidRange && <p className="report-validation" role="alert">End date must be on or after the start date.</p>}
       <div>
         <Panel title="Cancellation reasons">{invalidRange ? <p className="report-message">Select a valid date range.</p> : <ReportContent state={cancellations} label="cancellation statistics">{data => {
-          const visibleReasons = data.reasons.slice(0, 5);
-          const visibleOrders = visibleReasons.reduce((sum, row) => sum + row.count, 0);
-          const visibleShare = cancellationShare(visibleOrders, data.total);
+          const visibleReasons = showAllCancellationReasons ? data.reasons : data.reasons.slice(0, 5);
           return <>
             <div className="report-metrics"><div><span>Cancelled orders</span><strong>{count(data.total)}</strong></div></div>
             {visibleReasons.length ? <>
               <div className="report-reason-label report-reasons-heading">
-                <span>{data.reasons.length >= 5 ? 'Top 5 cancellation reasons' : 'Cancellation breakdown'}</span>
+                <span>Cancellation breakdown</span>
                 <span>Orders · Share of cancellations</span>
               </div>
               <div className="report-reasons">{visibleReasons.map((row, i) => {
@@ -175,11 +174,13 @@ export function AdminReportsPage() {
                   <div className="report-track"><div style={{ width: `${data.total > 0 ? Math.min(100, row.count / data.total * 100) : 0}%` }} /></div>
                 </div>;
               })}</div>
-              {data.total > 0 && <p className="report-cancellation-summary">
-                {visibleOrders <= data.total ? `Showing ${count(visibleOrders)} of ${count(data.total)} cancelled orders (${visibleShare})` : `Displayed reason counts: ${count(visibleOrders)}; total cancelled orders: ${count(data.total)}`}
-              </p>}
+              {data.reasons.length > 5 && <div className="report-reasons-toggle-row">
+                <button type="button" className="report-reasons-toggle" aria-expanded={showAllCancellationReasons} onClick={() => setShowAllCancellationReasons(value => !value)}>
+                  {showAllCancellationReasons ? 'Show less' : 'Show more'}
+                  {showAllCancellationReasons ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                </button>
+              </div>}
             </> : <p className="report-message">{data.total === 0 ? 'No cancelled orders for this period.' : 'No cancellation reasons available.'}</p>}
-            {data.reasons.length > 5 && <details className="report-details"><summary>All cancellation reasons</summary><div className="report-table-scroll"><OperatorTable><TableHeader><TableRow><TableHead>Reason</TableHead><TableHead>Orders</TableHead></TableRow></TableHeader><TableBody>{data.reasons.map((row, i) => <TableRow key={`${row.reason}-${i}`}><TableCell>{cancellationReasonLabel(row.reason)}</TableCell><TableCell>{count(row.count)}</TableCell></TableRow>)}</TableBody></OperatorTable></div></details>}
           </>;
         }}</ReportContent>}</Panel>
       </div>

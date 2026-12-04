@@ -131,7 +131,7 @@ interface BackendEligibleDrone {
   compatible_battery_models?: string[];
 }
 
-interface BackendEligibleDronesResponse {
+export interface BackendEligibleDronesResponse {
   hub?: Partial<BackendEligibleDronesHub>;
   drones?: BackendEligibleDrone[];
   data?: BackendEligibleDrone[] | { drones?: BackendEligibleDrone[]; hub?: Partial<BackendEligibleDronesHub> };
@@ -436,8 +436,8 @@ export async function getEligibleDronesApi(
   const rawHub: Record<string, unknown> = isRecord(envelope.hub) ? envelope.hub : isRecord(nested.hub) ? nested.hub : {};
   const rawDrones = Array.isArray(payload) ? payload
     : Array.isArray(envelope.drones) ? envelope.drones
-    : Array.isArray(envelope.data) ? envelope.data
-    : Array.isArray(nested.drones) ? nested.drones : null;
+      : Array.isArray(envelope.data) ? envelope.data
+        : Array.isArray(nested.drones) ? nested.drones : null;
   if (rawDrones === null) {
     throw new OperatorApiError('Eligible-drones API returned an unsupported response.', 502, payload);
   }
