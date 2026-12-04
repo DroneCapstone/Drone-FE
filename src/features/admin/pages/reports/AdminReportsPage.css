@@ -30,6 +30,11 @@
 .admin-reports .report-reason-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; margin-bottom: 7px; }
 .admin-reports .report-reason-label span { overflow-wrap: anywhere; }
 .admin-reports .report-reason-label strong { flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.admin-reports .report-reasons-heading { color: var(--report-muted); font-size: 12px; margin-bottom: 12px; }
+.admin-reports .report-reasons-heading > span:last-child { text-align: right; }
+.admin-reports .report-reason-share { margin-left: 8px; color: var(--report-muted); font-weight: 400; }
+.admin-reports .report-cancellation-summary { color: var(--report-muted); font-size: 12px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--report-border); }
+.admin-reports .report-cancellation-summary + .report-details { border-top: 0; margin-top: 8px; padding-top: 0; }
 .admin-reports .report-track { height: 7px; border-radius: 2px; background: var(--admin-surface-3, var(--surface-2, #eef0f3)); overflow: hidden; }
 .admin-reports .report-track > div { height: 100%; background: #ff6b00; border-radius: 2px; }
 .admin-reports .report-exports { display: grid; }
