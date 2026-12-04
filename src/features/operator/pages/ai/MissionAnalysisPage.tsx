@@ -5,6 +5,7 @@ import { calculateRouteTiming } from '../../utils/missionTiming';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ActionButton } from '../../../../components/ui/ActionButton';
+import { Icon } from '../../../../components/ui/Icon';
 import { OperatorLoadingState } from '../../components/OperatorLoadingState';
 import { OperatorPanel } from '../../components/OperatorPanel';
 import { useMissionListQuery, useMissionPlanningAnalysisQuery } from '../../hooks/useMissionQueries';
@@ -15,6 +16,9 @@ import { getEnergyFeasibility } from '../../utils/droneEligibility';
 import { loadMissionDraft, updateMissionDraftRoute } from '../../utils/missionDraftStorage';
 import { AiPageShell } from './AiPageShell';
 import './mission-ai-explanation.css';
+import './mission-shap-expand.css';
+
+const SHAP_PREVIEW_COUNT = 5;
 
 /** The page explains the chosen route; Create Mission already covers detailed route selection. */
 function formatAmount(value: number | undefined, digits = 2): string {
@@ -113,6 +117,7 @@ function routeFeasibility(route: RouteOption): string {
 export function MissionAnalysisPage() {
   const navigate = useNavigate();
   const [analysisOpenedAt] = useState(() => new Date());
+  const [shapExpanded, setShapExpanded] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: missions = [] } = useMissionListQuery();
   const returnToMission = searchParams.get('returnTo') === 'mission-create';
@@ -151,6 +156,7 @@ export function MissionAnalysisPage() {
   const route = routeOptions.find((item) => item.id === routeId) ?? routeOptions[0];
 
   const changeRoute = (nextId: string) => {
+    if (nextId !== route?.id) setShapExpanded(false);
     setSelectedRouteId(nextId);
     const next = new URLSearchParams(searchParams);
     next.set('routeId', nextId);
@@ -185,6 +191,8 @@ export function MissionAnalysisPage() {
       .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     : [];
   const maxShap = Math.max(0.000001, ...shapValues.map(([, value]) => Math.abs(value)));
+  const hiddenShapCount = Math.max(0, shapValues.length - SHAP_PREVIEW_COUNT);
+  const visibleShapValues = shapExpanded ? shapValues : shapValues.slice(0, SHAP_PREVIEW_COUNT);
   const legs = route.legDetails ?? [];
   const rawRoute = findRawRoute(planningAnalysis?.raw, route.id);
   const feasible = routeFeasibility(route);
@@ -234,8 +242,8 @@ export function MissionAnalysisPage() {
       <div className="mission-ai-evidence-top">
         <section className="mission-ai-evidence-shap" aria-label="SHAP Energy Analysis">
           <h2>SHAP Energy Analysis</h2>
-          {shapValues.length ? <div className="mission-ai-evidence-shap-list">
-            {shapValues.map(([feature, value]) => {
+          {shapValues.length ? <div id="mission-ai-shap-factors" className="mission-ai-evidence-shap-list">
+            {visibleShapValues.map(([feature, value]) => {
               const input = shapInputForFeature(route, feature);
               const normalized = feature.toLowerCase().replace(/[\s_-]/g, '');
               const impact = route.aiExplanation?.featureContributions.map(record).find(item => {
@@ -251,6 +259,15 @@ export function MissionAnalysisPage() {
               </div>;
             })}
           </div> : <p className="mission-ai-evidence-muted">No SHAP contributions are available for this route.</p>}
+          {hiddenShapCount > 0 && <button
+            type="button"
+            className="mission-ai-shap-expand"
+            aria-expanded={shapExpanded}
+            aria-controls="mission-ai-shap-factors"
+            onClick={() => setShapExpanded((expanded) => !expanded)}>
+            <span>{shapExpanded ? 'Show less' : `Show more`}</span>
+            <Icon name="chevron" size={15} />
+          </button>}
 
         </section>
 

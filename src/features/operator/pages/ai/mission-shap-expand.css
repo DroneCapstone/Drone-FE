@@ -1,0 +1,40 @@
+/* Only the SHAP disclosure control; leave the existing evidence and route styles intact. */
+.mission-ai-evidence-shap button.mission-ai-shap-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  margin: 13px 0 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted, #64748b);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+  cursor: pointer;
+  box-shadow: none;
+}
+.mission-ai-evidence-shap button.mission-ai-shap-expand:hover {
+  background: var(--surface-2, #f8f9fb);
+  color: var(--orange, #f97316);
+}
+.mission-ai-evidence-shap button.mission-ai-shap-expand:focus-visible {
+  outline: 2px solid var(--orange, #f97316);
+  outline-offset: 2px;
+}
+.mission-ai-shap-expand > svg {
+  flex: none;
+  transform: rotate(90deg);
+  transition: transform 160ms ease;
+}
+.mission-ai-shap-expand[aria-expanded="true"] > svg {
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mission-ai-shap-expand > svg { transition: none; }
+}
