@@ -24,6 +24,7 @@ export interface LiveTrackingDrone {
   failsafeStatus?: string;
   batterySwapStatus?: string;
   alertId?: string;
+  incidentId?: string;
   anomaly?: string;
   anomalyDuration?: string;
   battery?: number;
@@ -362,6 +363,7 @@ function normalizeMissionStatus(value: unknown): MissionStatus {
     case 'FLYING':
     case 'ACTIVE':
     case 'ACTIVE_MISSION':
+    case 'INCIDENT_RETURN': // Active recovery flight; preserve raw status below.
       return 'Flying';
     case 'COMPLETED':
     case 'MISSION_COMPLETED':
@@ -452,7 +454,7 @@ function mapMission(raw: unknown): Mission {
   const scheduledRoute = asRecord(record.scheduled_route ?? record.scheduledRoute);
   // New BE GET Mission Detail may store the snapshot under scheduled_route or top-level.
   const routeRecord = Object.keys(scheduledRoute).length > 0 ? scheduledRoute : record;
-  const status = normalizeMissionStatus(record.status);
+  const status = normalizeMissionStatus(record.status ?? record.mission_status);
   const id = pickString(record, ['id', 'mission_id', 'missionId']);
   const orderId = pickString(record, ['order_id', 'orderId']);
   const droneId = pickString(record, ['drone_id', 'droneId']);
@@ -520,7 +522,7 @@ function mapMission(raw: unknown): Mission {
     originHubId: pickString(record, ['origin_hub_id', 'originHubId']),
     destinationHubId: pickString(record, ['destination_hub_id', 'destinationHubId']),
     relayHubIds, legs, plannedRouteLegs: plannedLegSnapshots, routeId, route: routeName,
-    status, tone: missionTone(status), eta,
+    status, missionStatusRaw: pickString(record, ['status', 'mission_status']) || undefined, tone: missionTone(status), eta,
     // NaN is a missing-metric sentinel; UI must display —, never invented 0%/0 Wh.
     battery: batteryRemaining ?? Number.NaN,
     plannedStartAt,
@@ -539,7 +541,15 @@ function mapMission(raw: unknown): Mission {
 function mapLiveDrone(raw: unknown, index: number): LiveTrackingDrone {
   const record = asRecord(raw);
   const telemetry = isRecord(record.telemetry) ? record.telemetry : record;
-  const health = normalizeHealth(record.health ?? record.health_status ?? record.alert_level);
+  const missionStatusRaw = pickString(record, ['mission_status', 'missionStatus', 'status']) || undefined;
+  const failsafeStatus = pickString(record, ['failsafe_status', 'failsafeStatus']) || undefined;
+  const failsafe = failsafeStatus?.trim().toUpperCase();
+  const rawStatus = missionStatusRaw?.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  const reportedHealth = normalizeHealth(record.health ?? record.health_status ?? record.alert_level);
+  const health: LiveTrackingDrone['health'] =
+    ['RTH', 'DIVERTED', 'DISCONNECTED'].includes(failsafe ?? '') ||
+    ['INCIDENT_RETURN', 'FAILED'].includes(rawStatus ?? '') ? 'Critical'
+      : failsafe === 'WARNING' && reportedHealth === 'Normal' ? 'Attention' : reportedHealth;
   // New Live Tracking schema has top-level latest_lat/latest_lng, which must
   // override any older nested telemetry. Never derive marker GPS from the route.
   const liveLat = pickNumber(record, ['latest_lat', 'latestLat'], Number.NaN);
@@ -558,8 +568,9 @@ function mapLiveDrone(raw: unknown, index: number): LiveTrackingDrone {
     orderId: pickString(record, ['order_id', 'orderId']),
     route: pickString(record, ['route', 'route_name', 'routeName', 'route_id', 'routeId'], 'Active route'),
     health,
-    missionStatusRaw: pickString(record, ['mission_status', 'missionStatus', 'status']) || undefined,
-    failsafeStatus: pickString(record, ['failsafe_status', 'failsafeStatus']) || undefined,
+    missionStatusRaw,
+    failsafeStatus,
+    incidentId: pickString(record, ['incident_id', 'incidentId']) || undefined,
     batterySwapStatus: pickString(record, ['battery_swap_status', 'batterySwapStatus']) || undefined,
     alertId: pickString(record, ['alert_id', 'alertId']) || undefined,
     anomaly: pickString(record, ['anomaly', 'alert', 'issue']) || undefined,
@@ -578,7 +589,7 @@ function mapLiveDrone(raw: unknown, index: number): LiveTrackingDrone {
       if (legacy === undefined) return undefined;
       return import.meta.env.VITE_OPERATOR_TELEMETRY_SPEED_UNIT === 'kmh' ? legacy : legacy * 3.6;
     })(),
-    detectedAt: pickString(record, ['detected_at', 'detectedAt', 'updated_at', 'updatedAt', 'last_updated', 'lastUpdated']) || undefined,
+    detectedAt: pickString(record, ['detected_at', 'detectedAt', 'reported_at', 'reportedAt']) || undefined,
     aiAssessment: pickString(record, ['ai_assessment', 'aiAssessment', 'assessment'], ''),
     incidentPolicy: normalizeIncidentPolicy(record.incident_policy ?? record.incidentPolicy, health),
     incidentReason: pickString(record, ['incident_reason', 'incidentReason', 'reason']) || undefined,

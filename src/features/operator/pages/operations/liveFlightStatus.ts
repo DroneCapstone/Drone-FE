@@ -4,7 +4,7 @@ import type { Mission } from '../../types/operator';
 
 export type FlightStatusTone = 'success' | 'warning' | 'danger' | 'neutral';
 export type FlightStatusKey =
-  | 'completed' | 'failed' | 'disconnected' | 'relay' | 'awaiting-swap'
+  | 'completed' | 'failed' | 'disconnected' | 'incident-return' | 'diverted' | 'relay' | 'awaiting-swap'
   | 'swapping' | 'ready-to-depart' | 'destination' | 'continuing'
   | 'in-flight' | 'scheduled' | 'flying' | 'unknown';
 
@@ -31,11 +31,23 @@ export function resolveLiveFlightStatus(
 ): LiveFlightStatus {
   const rawMissionStatus = aircraft.missionStatusRaw?.trim().toUpperCase().replace(/[\s-]+/g, '_');
   const status = mission?.status;
+  const failsafe = aircraft.failsafeStatus?.trim().toUpperCase();
+  const detailStatus = mission?.missionStatusRaw?.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  // The live response is fresher than the separately polled mission detail.
+  if (failsafe === 'DISCONNECTED') {
+    return { key: 'disconnected', label: 'Disconnected', tone: 'danger', detail: 'Telemetry connection lost' };
+  }
+  if (rawMissionStatus === 'FAILED' || (!rawMissionStatus && status === 'Failed')) {
+    return { key: 'failed', label: 'Failed', tone: 'danger', detail: 'Mission failed' };
+  }
+  if (failsafe === 'DIVERTED') {
+    return { key: 'diverted', label: 'Diverting', tone: 'danger' };
+  }
+  if (rawMissionStatus === 'INCIDENT_RETURN' || (!rawMissionStatus && detailStatus === 'INCIDENT_RETURN') || failsafe === 'RTH') {
+    return { key: 'incident-return', label: 'Returning to Recovery Hub', tone: 'danger' };
+  }
   if (status === 'Completed' || (!status && ['COMPLETED', 'MISSION_COMPLETED', 'ARRIVAL_COMPLETED'].includes(rawMissionStatus ?? ''))) {
     return { key: 'completed', label: 'Completed', tone: 'success', detail: 'Mission completed' };
-  }
-  if (status === 'Failed' || (!status && rawMissionStatus === 'FAILED')) {
-    return { key: 'failed', label: 'Failed', tone: 'danger', detail: 'Mission failed' };
   }
   // BE's `arrived_at` is an explicit physical landing event, not mission
   // completion. It can precede technician confirmation and a status transition:
@@ -51,10 +63,6 @@ export function resolveLiveFlightStatus(
     };
   }
 
-  const failsafe = aircraft.failsafeStatus?.toUpperCase();
-  if (failsafe === 'DISCONNECTED') {
-    return { key: 'disconnected', label: 'Disconnected', tone: 'danger', detail: 'Telemetry connection lost' };
-  }
   if (status === 'Scheduled' || (!status && rawMissionStatus === 'SCHEDULED')) {
     return { key: 'scheduled', label: 'Scheduled', tone: 'neutral' };
   }

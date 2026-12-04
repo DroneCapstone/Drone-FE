@@ -143,6 +143,8 @@ export interface Mission {
   routeId: string;
   route: string;
   status: MissionStatus;
+  /** Original BE status, including active INCIDENT_RETURN. */
+  missionStatusRaw?: string;
   tone: Tone;
   eta: string;
   battery: number;

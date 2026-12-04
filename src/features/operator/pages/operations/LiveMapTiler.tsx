@@ -705,11 +705,14 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
     const map = mapRef.current;
     const active = new Set<string>();
     for (const drone of drones) {
-      const pt = asPoint(drone.longitude, drone.latitude);
-      if (!pt) continue;
       const id = drone.missionId || drone.id;
-      active.add(id);
       let moving = dronesRef.current.get(id);
+      const reportedPoint = asPoint(drone.longitude, drone.latitude);
+      // Keep the last recorded fix on connection loss, only while BE still
+      // includes this mission. Never fabricate a position for an unseen drone.
+      const pt = reportedPoint ?? (drone.health === 'Critical' ? moving?.position : undefined);
+      if (!pt) continue;
+      active.add(id);
       if (!moving) {
         const element = document.createElement('button'); element.type = 'button';
         element.className = 'live-geo-drone'; element.title = `Follow ${drone.id}`;
@@ -756,7 +759,7 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
       if (outOfOrder) continue;
       const gpsChanged = moving.position[0] !== pt[0] || moving.position[1] !== pt[1];
       const now = performance.now();
-      const groundStop = (drone.speedKmh !== undefined && drone.speedKmh <= 0.5) ||
+      const groundStop = !reportedPoint || drone.failsafeStatus?.trim().toUpperCase() === 'DISCONNECTED' || (drone.speedKmh !== undefined && drone.speedKmh <= 0.5) ||
         ['SCHEDULED', 'COMPLETED', 'FAILED'].includes((drone.missionStatusRaw ?? '').toUpperCase());
       if (gpsChanged) {
         const previous = moving.position;

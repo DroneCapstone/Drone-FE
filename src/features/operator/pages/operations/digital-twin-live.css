@@ -130,3 +130,10 @@
   .live-summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
   .live-measurement:nth-child(3) { padding-left: 0; border-left: 0; }
 }
+
+/* Incident evidence from the live API, only when critical. */
+.live-incident-notice { display:flex; align-items:flex-start; gap:9px; padding:9px 12px; margin:0 0 10px; border:1px solid #ef444466; border-radius:7px; color:var(--red,#dc2626); background:color-mix(in srgb,var(--surface,#fff) 94%,#ef4444); font-size:var(--op-body,13px); }
+.live-incident-notice > svg { flex:none; margin-top:2px; }
+.live-incident-notice > div { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; overflow-wrap:anywhere; }
+.live-incident-notice > button { flex:none; background:transparent; color:inherit; border:0; font:inherit; cursor:pointer; text-decoration:underline; }
+.live-events-entry.level-critical span { color:var(--red,#dc2626); }

@@ -77,3 +77,16 @@
 @media(max-width: 960px) {
   .live-geo-route-legend { bottom: 53px; }
 }
+
+/* Critical only: visible red pulse without moving the GPS marker. */
+.live-geo-shell .live-geo-drone.health-critical .live-geo-drone-symbol {
+  border-color: #ef4444;
+  animation: live-critical-pulse 1.35s ease-in-out infinite;
+}
+@keyframes live-critical-pulse {
+  0%,100% { box-shadow: 0 0 0 3px #ef444455, 0 2px 11px #0004; }
+  50% { box-shadow: 0 0 0 12px #ef44441a, 0 0 17px #ef4444aa; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-geo-shell .live-geo-drone.health-critical .live-geo-drone-symbol { animation: none; }
+}

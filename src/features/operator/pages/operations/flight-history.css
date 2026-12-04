@@ -87,3 +87,16 @@
 
 /* Recorded Hub checkpoints on the existing MapTiler replay map. */
 .fh-replay-checkpoint-pin { display:flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%; border:2px solid var(--orange); color:var(--orange); background:var(--surface); font-size:11px; font-weight:700; box-shadow:0 2px 7px #0003; cursor:default; }
+
+/* Recorded incident evidence, shared by Operator and Admin replay. */
+.fh-replay-incident-pin { width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#dc2626;color:#fff;border:2px solid #fff;font-size:13px;font-weight:700;box-shadow:0 0 0 3px #ef444455;z-index:2;cursor:help; }
+.fh-replay-incident-pin.is-reached, .fh-replay-marker.fh-replay-marker-incident { animation:fh-incident-pulse 1.35s ease-in-out infinite; }
+.fh-replay-marker.fh-replay-marker-incident { color:#dc2626;border-color:#dc2626; }
+@keyframes fh-incident-pulse { 0%,100% { box-shadow:0 0 0 3px #ef444455; } 50% { box-shadow:0 0 0 10px #ef444422,0 0 12px #ef444488; } }
+@media (prefers-reduced-motion: reduce) { .fh-replay-incident-pin.is-reached,.fh-replay-marker.fh-replay-marker-incident { animation:none; } }
+.fh-replay-incidents { margin:12px 0;display:flex;flex-direction:column;gap:7px;font-size:var(--op-body,13px); }
+.fh-replay-incident-event { display:flex;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid var(--border,#e1e4e8);border-radius:7px; }
+.fh-replay-incident-dot { width:19px;height:19px;flex:none;display:grid;place-items:center;background:#dc2626;color:#fff;border-radius:50%;font-weight:700; }
+.fh-replay-incident-event > div { flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere; }
+.fh-replay-incident-event small { color:var(--muted,#687486);font-size:var(--op-secondary,12px); }
+.fh-replay-incident-event > button { flex:none; }
