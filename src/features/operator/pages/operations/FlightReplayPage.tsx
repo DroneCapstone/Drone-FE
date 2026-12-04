@@ -1,3 +1,4 @@
+import { locateReplayIncidents, replayIncidentFromRecord, useReplayIncidentMarkers, ReplayIncidentEvents, type ReplayIncidentPoint } from './replayIncidents';
 import { formatHubName } from '../../utils/displayEnglish';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { OperatorLoadingState } from '../../components/OperatorLoadingState';
@@ -8,7 +9,7 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { fetchFlightTelemetry, gpsDistanceKm, hasReplayableTelemetry, type HistoricalTelemetry } from '../../api/flightHistoryApi';
 import { canReplayFlight } from '../../api/flightHistoryEligibility';
-import type { HubCheckpoint } from '../../api/missionApi';
+import { listIncidentsApi, type HubCheckpoint } from '../../api/missionApi';
 import { useMissionDetailQuery, useMissionHubCheckpointsQuery, useMissionHubsQuery } from '../../hooks/useMissionQueries';
 import { DropdownSelect } from '../../../../components/ui/DropdownSelect';
 import { PageHeader } from '../../components/PageHeader';
@@ -64,7 +65,7 @@ function getStyle(): string {
   return `https://api.maptiler.com/maps/${dark ? 'streets-v4-dark' : 'streets-v4'}/style.json?key=${encodeURIComponent(KEY)}`;
 }
 
-function FlightReplayMap({ points, checkpoints, elapsed, follow, onLeaveFollow }: { points: HistoricalTelemetry[]; checkpoints: HubCheckpoint[]; elapsed: number; follow: boolean; onLeaveFollow: () => void }) {
+function FlightReplayMap({ points, checkpoints, incidents, elapsed, follow, onLeaveFollow }: { incidents: ReplayIncidentPoint[]; points: HistoricalTelemetry[]; checkpoints: HubCheckpoint[]; elapsed: number; follow: boolean; onLeaveFollow: () => void }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -156,6 +157,8 @@ function FlightReplayMap({ points, checkpoints, elapsed, follow, onLeaveFollow }
     return () => { checkpointMarkersRef.current.forEach(marker => marker.remove()); checkpointMarkersRef.current = []; };
   }, [checkpoints, points]);
 
+  useReplayIncidentMarkers(mapRef, markerRef, incidents, points, timeStart + elapsed, current ? millis(current.row) : undefined);
+
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !current) return;
@@ -207,7 +210,9 @@ export function FlightReplayPage() {
   // A scheduled mission can have stale/test telemetry in BE. Do not load or replay it.
   const checkpoints = useMissionHubCheckpointsQuery(replayAllowed ? missionId : '');
   const telemetry = useQuery({ queryKey: ['operator', 'flight-history', 'telemetry-all', missionId], queryFn: () => fetchFlightTelemetry(missionId), enabled: Boolean(missionId) && replayAllowed, staleTime: 60_000, retry: 1, refetchOnWindowFocus: false });
+  const incidentQuery = useQuery({ queryKey: ['operator', 'flight-history', 'incidents', missionId], queryFn: listIncidentsApi, enabled: Boolean(missionId) && replayAllowed, staleTime: 30_000, retry: 1, refetchOnWindowFocus: false });
   const points = useMemo(() => (telemetry.data ?? []).filter(p => Number.isFinite(millis(p)) && point(p) !== null), [telemetry.data]);
+  const replayIncidents = useMemo(() => locateReplayIncidents((incidentQuery.data ?? []).filter(e => e.missionId === missionId).map(e => replayIncidentFromRecord(e.raw)), points), [incidentQuery.data, missionId, points]);
   const recordedCheckpoints = useMemo(() => checkpoints.data ?? [], [checkpoints.data]);
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -252,7 +257,7 @@ export function FlightReplayPage() {
           : !m ? <div className="fh-empty"><strong>Mission not found</strong><p>Unable to verify the recorded flight.</p></div>
             : !replayAllowed ? <div className="fh-empty"><strong>Flight replay unavailable</strong><p>{m.status === 'Scheduled' ? 'This mission has not departed. Scheduled routes and any telemetry attached to a Scheduled mission must not be shown as a recorded flight.' : m.status === 'Flying' ? 'This mission is still flying. Use Live tracking to monitor the flight; replay will be available after it ends.' : 'This mission has no confirmed take-off event, so there is no historical flight to replay.'}</p></div>
               : telemetry.isLoading ? <OperatorLoadingState label="Loading recorded flight…" /> : !hasReplayableTelemetry(points) ? <div className="fh-empty"><strong>Flight recording unavailable</strong><p>This mission has fewer than two valid timestamped GPS points at distinct times. Check telemetry storage and mission data integrity.</p></div> : <>
-                <FlightReplayMap points={points} checkpoints={recordedCheckpoints} elapsed={elapsed} follow={follow} onLeaveFollow={() => setFollow(false)} />
+                <FlightReplayMap points={points} checkpoints={recordedCheckpoints} incidents={replayIncidents} elapsed={elapsed} follow={follow} onLeaveFollow={() => setFollow(false)} />
                 <div className="fh-player"><div className="fh-player-buttons">
                   <button type="button" className="fh-button" onClick={() => { if (elapsed >= duration) { cursor.current = 0; setElapsed(0); } setPlaying(v => !v); }}>{playing ? 'Ⅱ Pause' : '▶ Play'}</button>
                   <button type="button" className="fh-button" onClick={() => { cursor.current = 0; setElapsed(0); setPlaying(false); }}>↺ Reset</button>
@@ -270,6 +275,7 @@ export function FlightReplayPage() {
                     />
                   </div>
                 </div>
+                <ReplayIncidentEvents events={replayIncidents} firstMs={firstMs} duration={duration} unavailable={incidentQuery.isError} onSeek={ms => { setPlaying(false); cursor.current = ms; setElapsed(ms); }} />
                 {gapCount > 0 && <div className="fh-warning" role="status">{gapCount} telemetry gap{gapCount > 1 ? 's' : ''} detected (over 30 seconds). Playback does not invent movement across missing GPS intervals.</div>}
                 <div className="fh-replay-metrics"><div><small>Recorded points</small><strong>{points.length}</strong></div><div><small>GPS distance</small><strong>{distance.toFixed(2)} km</strong></div><div><small>Speed</small><strong>{format(selected?.row.speedKmh, ' km/h')}</strong></div><div><small>Altitude</small><strong>{format(selected?.row.altitudeM, ' m')}</strong></div><div><small>Battery</small><strong>{selected?.row.batteryPct != null ? format(selected.row.batteryPct, '%') : format(selected?.row.batteryVoltage, ' V')}</strong></div><div><small>Energy</small><strong>{format(selected?.row.energyConsumedWh, ' Wh')}</strong></div></div>
 

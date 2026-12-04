@@ -1,4 +1,4 @@
-import { formatRouteName, formatBackendLabel } from '../../utils/displayEnglish';
+import { formatRouteName } from '../../utils/displayEnglish';
 import { formatHubName } from '../../utils/displayEnglish';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { OperatorLoadingState } from '../../components/OperatorLoadingState';
@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { Icon } from '../../../../components/ui/Icon';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { OperatorPanel } from '../../components/OperatorPanel';
-import { getMissionApi, getMissionTelemetryApi, type LiveTrackingDrone, type MissionTelemetryPoint } from '../../api/missionApi';
+import { getMissionApi, getMissionTelemetryApi, getIncidentApi, type LiveTrackingDrone, type MissionTelemetryPoint } from '../../api/missionApi';
 import type { Mission } from '../../types/operator';
 import { useLiveTrackingQuery, useMissionHubsQuery, useMissionHubCheckpointsQuery } from '../../hooks/useMissionQueries';
 import { operatorQueryKeys } from '../../query/queryKeys';
@@ -138,6 +138,36 @@ export function LiveTrackingPage() {
   const [clockTick, setClockTick] = useState(0);
   useEffect(() => { const id = window.setInterval(() => setClockTick(v => v + 1), 5000); return () => window.clearInterval(id); }, []);
   const sourceDrones = useMemo(() => rawDrones ?? [], [rawDrones]);
+  const incidentIds = useMemo(() => [...new Set(sourceDrones.flatMap(d => d.incidentId ? [d.incidentId] : []))].sort(), [sourceDrones]);
+  const incidentQueries = useQueries({ queries: incidentIds.map(id => ({
+    queryKey: operatorQueryKeys.incidentDetail(id), queryFn: () => getIncidentApi(id),
+    staleTime: 30_000, refetchOnWindowFocus: false, retry: 1,
+  })) });
+  const incidentQueryKey = incidentQueries.map(q => `${q.dataUpdatedAt}:${q.isError}`).join(':');
+  const incidentById = useMemo(() => new Map(incidentIds.map((id, i) => [id, incidentQueries[i]?.data])),
+    // Query results are not referentially stable; use their update timestamps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [incidentIds.join('|'), incidentQueryKey]);
+  const [incidentLogs, setIncidentLogs] = useState<LogEvent[]>([]);
+  useEffect(() => {
+    setIncidentLogs(previous => {
+      const next = new Map(previous.map(e => [e.key, e]));
+      for (const drone of sourceDrones) {
+        if (!drone.incidentId) continue;
+        const incident = incidentById.get(drone.incidentId);
+        const key = `${drone.missionId}:incident:${drone.incidentId}`;
+        const prior = next.get(key);
+        const reported = incident?.raw.reported_at ?? incident?.raw.reportedAt;
+        const reportedAt = typeof reported === 'string' && Number.isFinite(Date.parse(reported)) ? reported : '';
+        const message = incident?.description || drone.incidentReason || drone.anomaly || 'Recorded incident';
+        next.set(key, { key, missionId: drone.missionId, droneId: drone.id,
+          time: reportedAt || prior?.time || '', level: drone.health === 'Critical' || incident?.severity === 'Critical' || prior?.level === 'Critical' ? 'Critical' : 'Attention',
+          message: `Incident #${drone.incidentId} · ${message}` });
+      }
+      const result = [...next.values()].slice(-70);
+      return JSON.stringify(result) === JSON.stringify(previous) ? previous : result;
+    });
+  }, [sourceDrones, incidentById]);
   // Remember only missions actually seen in Live Tracking. We keep their last
   // card snapshot briefly so a confirmed Completed status doesn't vanish as
   // soon as the live-only BE endpoint stops returning that aircraft.
@@ -244,7 +274,7 @@ export function LiveTrackingPage() {
     // incident/failsafe; never hide explicit connection-loss or safety alerts.
     const anomalyIsOnlyStale = /^(?:telemetry update delayed|telemetry data (?:stale|delayed)|stale telemetry)/i.test((drone.anomaly ?? '').trim());
     if (flight.key === 'destination' && drone.health === 'Attention' &&
-        anomalyIsOnlyStale && !drone.alertId && !drone.incidentReason &&
+        anomalyIsOnlyStale && !drone.alertId && !drone.incidentId && !drone.incidentReason &&
         (drone.failsafeStatus ?? '').trim().toUpperCase() !== 'DISCONNECTED') {
       return { ...drone, health: 'Normal' as const, anomaly: undefined, anomalyDuration: undefined, incidentPolicy: 'none' as const };
     }
@@ -298,20 +328,25 @@ export function LiveTrackingPage() {
     return result;
   }, [histories, liveDrone]);
   const logEvents = useMemo(() => {
-    const events: LogEvent[] = [];
+    const events: LogEvent[] = [...incidentLogs];
     liveDrone.forEach(drone => {
       const history = histories[drone.missionId] ?? [];
       history.slice(-12).forEach(p => {
         if (p.recordedAt) events.push({ key: `${drone.missionId}:telemetry:${p.id}`, time: p.recordedAt, missionId: drone.missionId, droneId: drone.id, level: 'Normal', message: `Telemetry received · ${measure(p.altitudeM, ' m')} altitude · ${measure(p.batteryVoltage, ' V')}` });
       });
+      if (!drone.incidentId && drone.health !== 'Normal' && (drone.incidentReason || drone.anomaly) && drone.anomaly !== 'Telemetry update delayed (>10 seconds)') events.push({ key: `${drone.missionId}:alert`, time: drone.lastUpdated ?? '', missionId: drone.missionId, droneId: drone.id, level: drone.health, message: `Latest telemetry alert · ${drone.incidentReason || drone.anomaly}` });
       if (drone.anomaly === 'Telemetry update delayed (>10 seconds)') events.push({ key: `${drone.missionId}:stale`, time: drone.lastUpdated ?? '', missionId: drone.missionId, droneId: drone.id, level: 'Attention', message: 'Telemetry update delayed (>10 seconds)' });
     });
     const id = selectedDrone?.missionId;
     if (id) (checkpointQuery.data ?? []).forEach(c => {
       if (c.reachedAt) events.push({ key: `${id}:checkpoint:${c.id}`, time: c.reachedAt, missionId: id, droneId: selectedDrone.id, level: 'Normal', message: `Checkpoint ${c.sequence} passed · ${formatHubName(c.hubName)}` });
     });
-    return events.sort((a, b) => Date.parse(b.time) - Date.parse(a.time)).slice(0, 70);
-  }, [liveDrone, histories, checkpointQuery.data, selectedDrone]);
+    // Keep incident records visible even when frequent telemetry fills the log.
+    const incidents = events.filter(e => e.key.includes(':incident:'));
+    const others = events.filter(e => !e.key.includes(':incident:'));
+    const sortTime = (a: LogEvent, b: LogEvent) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0);
+    return [...incidents.sort(sortTime).slice(0, 70), ...others.sort(sortTime).slice(0, Math.max(0, 70 - incidents.length))];
+  }, [liveDrone, histories, checkpointQuery.data, selectedDrone, incidentLogs]);
   const visibleLogs = logFilter === 'selected' && selectedDrone ? logEvents.filter(e => e.missionId === selectedDrone.missionId) : logEvents;
   const selectedHistory = selectedDrone ? mapHistories[selectedDrone.missionId] ?? [] : [];
   const heading = selectedHistory.length > 1 ? bearing(selectedHistory[selectedHistory.length - 2], selectedHistory[selectedHistory.length - 1]) : undefined;
@@ -416,6 +451,12 @@ export function LiveTrackingPage() {
                 <Icon name="chevron" size={15} />
               </button>
             </div>
+            {selectedDrone.health === 'Critical' && <div className="live-incident-notice" role="status">
+              <Icon name="alert" size={16} />
+              <div><strong>Critical · {resolveLiveFlightStatus(selectedDrone, missionById[selectedDrone.missionId], hubNames).label}</strong>
+                <span>{selectedDrone.incidentReason || selectedDrone.anomaly || 'Critical aircraft status'}</span></div>
+              {selectedDrone.incidentId && <button type="button" onClick={() => navigate('/operator/operations/incidents')}>View incidents</button>}
+            </div>}
             <div className="live-summary-groups">
               <section className="live-summary-group" aria-label="Flight Telemetry">
                 <h3><Icon name="speed" size={16} />Flight Telemetry</h3>
@@ -479,11 +520,12 @@ export function LiveTrackingPage() {
               routesQuery[missionDetailIndex]?.isPending;
             // Avoid showing "Flight: Disconnected" just because the flight-progress
             // endpoint has not yet returned. Telemetry alerts remain visible.
-            const flightStatus = missionDetailPending
+            const flightStatus = missionDetailPending && aircraft.health !== 'Critical'
               ? { key: 'unknown', label: 'Checking mission status', tone: 'neutral', detail: undefined }
               : resolveLiveFlightStatus(aircraft, missionDetail, hubNames);
-            const alertMessage = aircraft.anomaly
-              ? `${formatBackendLabel(aircraft.anomaly)}${aircraft.anomalyDuration ? ` · ${aircraft.anomalyDuration}` : ''}`
+            const alertText = aircraft.incidentReason || aircraft.anomaly;
+            const alertMessage = alertText
+              ? `${alertText}${aircraft.anomalyDuration ? ` · ${aircraft.anomalyDuration}` : ''}`
               : '';
 
             return (
@@ -505,8 +547,8 @@ export function LiveTrackingPage() {
                     <span>{flightStatus.key === 'disconnected' ? 'Telemetry: Disconnected' : `Flight: ${flightStatus.label}`}</span>
                   </span>
                   {flightStatus.detail && <small title={flightStatus.detail}>{flightStatus.detail}</small>}
-                  <em className="live-aircraft-state" title={alertMessage || 'Operating normally'}>
-                    {alertMessage || 'Operating normally'}
+                  <em className="live-aircraft-state" title={alertMessage || (aircraft.health === 'Normal' ? 'Operating normally' : aircraft.health)}>
+                    {alertMessage || (aircraft.health === 'Normal' ? 'Operating normally' : aircraft.health)}
                   </em>
                 </span>
                 <span className="live-aircraft-card-metrics">

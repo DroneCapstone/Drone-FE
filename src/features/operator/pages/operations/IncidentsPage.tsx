@@ -84,7 +84,7 @@ export function IncidentsPage() {
 
   const liveDrone = liveTrackingData ?? [];
   const incidentCandidates = liveDrone.filter(
-    (aircraft) => aircraft.incidentPolicy === 'recommended',
+    (aircraft) => aircraft.incidentPolicy === 'recommended' && !aircraft.incidentId,
   );
 
   const requestedAlertId = searchParams.get('alertId');

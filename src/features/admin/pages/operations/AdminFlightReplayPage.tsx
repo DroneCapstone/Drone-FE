@@ -1,3 +1,4 @@
+import { locateReplayIncidents, replayIncidentFromRecord, useReplayIncidentMarkers, ReplayIncidentEvents, type ReplayIncidentPoint } from '../../../operator/pages/operations/replayIncidents';
 import { formatHubName } from '../../../operator/utils/displayEnglish';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
@@ -5,7 +6,7 @@ import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { fetchFlightTelemetry, hasReplayableTelemetry, type HistoricalTelemetry } from '../../api/adminHistoryTelemetry';
-import { getMission, getCheckpoints, isHistory } from '../../api/adminHistoryApi';
+import { getMission, getCheckpoints, isHistory, missionIncidents, record } from '../../api/adminHistoryApi';
 import { droneUses } from '../../api/adminOperationsHistoryData';
 import type { HubCheckpoint } from '../../../operator/api/missionApi';
 import { DropdownSelect } from '../../../../components/ui/DropdownSelect';
@@ -90,7 +91,8 @@ function getStyle(): string {
     const dark = document.documentElement.dataset.theme === 'dark';
     return `https://api.maptiler.com/maps/${dark ? 'streets-v4-dark' : 'streets-v4'}/style.json?key=${encodeURIComponent(KEY)}`;
 }
-function FlightReplayMap({ points, checkpoints, elapsed, follow, onLeaveFollow }: {
+function FlightReplayMap({ points, checkpoints, incidents, elapsed, follow, onLeaveFollow }: {
+    incidents: ReplayIncidentPoint[];
     points: HistoricalTelemetry[];
     checkpoints: HubCheckpoint[];
     elapsed: number;
@@ -207,6 +209,8 @@ function FlightReplayMap({ points, checkpoints, elapsed, follow, onLeaveFollow }
         }
         return () => { checkpointMarkersRef.current.forEach(marker => marker.remove()); checkpointMarkersRef.current = []; };
     }, [checkpoints, points]);
+    useReplayIncidentMarkers(mapRef, markerRef, incidents, points, timeStart + elapsed, current ? millis(current.row) : undefined);
+
     useEffect(() => {
         const map = mapRef.current;
         if (!map || !current)
@@ -272,8 +276,13 @@ export function AdminFlightReplayPage() {
     const replayAllowed = Boolean(mission.data && isHistory(mission.data));
     const checkpoints = useLoad(`checkpoints:${missionId}`, () => getCheckpoints(missionId), replayAllowed);
     const telemetry = useLoad(`telemetry:${missionId}`, () => fetchFlightTelemetry(missionId), replayAllowed);
+    const incidentQuery = useLoad(`replay-incidents:${missionId}:${flightId ?? ''}`, () =>
+        Array.isArray(mission.data?.raw.incidents)
+            ? Promise.resolve(mission.data.raw.incidents.map(record))
+            : missionIncidents(missionId), replayAllowed);
     const swaps = useLoad(`drone-uses:${mission.data?.drone ?? ''}`, () => droneUses(mission.data!.drone), replayAllowed && !!mission.data?.drone);
     const points = useMemo(() => (telemetry.data ?? []).filter(p => Number.isFinite(millis(p)) && point(p) !== null), [telemetry.data]);
+    const replayIncidents = useMemo(() => locateReplayIncidents((incidentQuery.data ?? []).map(replayIncidentFromRecord), points), [incidentQuery.data, points]);
     const recordedCheckpoints = useMemo(() => checkpoints.data ?? [], [checkpoints.data]);
     const [elapsed, setElapsed] = useState(0), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1), [follow, setFollow] = useState(false);
     const firstMs = points.length ? millis(points[0]) : 0;
@@ -296,14 +305,15 @@ export function AdminFlightReplayPage() {
     const recordedBattery = selected?.row.raw.battery_id;
     const batteryId = currentSwap && (!selected || Date.parse(currentSwap.at) > millis(selected.row)) ? currentSwap.battery : typeof recordedBattery === 'string' ? recordedBattery : currentSwap?.battery || '';
     const m = mission.data;
-    return <HistoryShell title="Flight playback" back={back} refresh={() => { mission.reload(); checkpoints.reload(); telemetry.reload(); swaps.reload(); }}><div className="flight-history-screen"><div className="fh-card fh-playback-panel">
+    return <HistoryShell title="Flight playback" back={back} refresh={() => { mission.reload(); checkpoints.reload(); telemetry.reload(); swaps.reload(); incidentQuery.reload(); }}><div className="flight-history-screen"><div className="fh-card fh-playback-panel">
     <header className="fh-playback-header"><div><h2>{missionId}</h2>{m && <p>{m.drone || '—'} · {name(m.origin)} → {name(m.destination)}</p>}</div><Link className="fh-button" to={detailPath('missions', missionId) + loc.search} state={{ back: loc.pathname + loc.search }}>Mission details</Link></header>
     <LoadState {...mission} label="Checking flight status…"/>{m && !replayAllowed && <div className="fh-empty"><strong>Flight replay unavailable</strong><p>This mission has no confirmed historical flight.</p></div>}
     {replayAllowed && <><LoadState {...telemetry} label="Loading recorded flight…"/>{telemetry.data && (!hasReplayableTelemetry(points) ? <div className="fh-empty"><strong>Flight recording unavailable</strong><p>Fewer than two valid recorded GPS points.</p></div> : <>
-      <FlightReplayMap points={points} checkpoints={recordedCheckpoints} elapsed={elapsed} follow={follow} onLeaveFollow={() => setFollow(false)}/>
+      <FlightReplayMap points={points} checkpoints={recordedCheckpoints} incidents={replayIncidents} elapsed={elapsed} follow={follow} onLeaveFollow={() => setFollow(false)}/>
       <div className="fh-player"><div className="fh-player-buttons"><button type="button" className="fh-button" onClick={() => { if (elapsed >= duration)
                 seek(0); setPlaying(v => !v); }}>{playing ? 'Ⅱ Pause' : '▶ Play'}</button><button type="button" className="fh-button" onClick={() => { seek(0); setPlaying(false); }}>↺ Reset</button><button type="button" className={`fh-button ${follow ? 'fh-button-active' : ''}`} onClick={() => setFollow(v => !v)}>{follow ? '✓ Following' : 'Follow drone'}</button></div>
       <div className="fh-player-timeline"><span>{clock(firstMs + elapsed)}</span><input type="range" aria-label="Flight playback timeline" min={0} max={Math.max(1, duration)} step={100} value={elapsed} onChange={e => seek(Number(e.target.value))}/><span>{clock(firstMs + duration)}</span></div><div className="fh-speed-control"><span>Speed</span><DropdownSelect value={String(speed)} options={[1, 2, 4, 8, 16, 32].map(v => ({ value: String(v), label: `${v}×` }))} onChange={v => setSpeed(Number(v))} ariaLabel="Flight replay speed" className="w-[80px] !h-8 !text-xs"/></div></div>
+      <ReplayIncidentEvents events={replayIncidents} firstMs={firstMs} duration={duration} unavailable={Boolean(incidentQuery.error)} onSeek={ms => { setPlaying(false); seek(ms); }}/>
       {/* {gapCount > 0 && <div className="fh-warning" role="status">{gapCount} telemetry gap{gapCount > 1 ? 's' : ''} detected (over 30 seconds). Missing GPS intervals are not interpolated.</div>} */}
       <div className="fh-replay-metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))' }}>
         {/* <div><small>Recorded points</small><strong>{points.length}</strong></div> */}
