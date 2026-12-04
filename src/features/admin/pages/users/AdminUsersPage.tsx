@@ -1,3 +1,4 @@
+import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
@@ -147,7 +148,8 @@ export function AdminUsersPage() {
         <span>{listError}</span>
         <ActionButton variant="secondary" onClick={() => { invalidateAdminReads('/admin/users'); setReload((n) => n + 1); }}>Retry</ActionButton>
       </div>}
-      <div className="table-wrap">
+      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, role, status])} showPagination={!loading && !listError}>{(start, end) => (
+<div className="table-wrap">
         <OperatorTable className="admin-users-list-table admin-pinned-actions">
           <TableHeader><TableRow>
             <TableHead scope="col">Name</TableHead>
@@ -159,7 +161,7 @@ export function AdminUsersPage() {
           <TableBody>
             {loading && <TableRow><TableCell colSpan={5}><OperatorLoadingState label="Loading users…" /></TableCell></TableRow>}
             {!loading && !listError && visible.length === 0 && <TableRow><TableCell colSpan={5} className="admin-users-empty">No users match the current search or filters.</TableCell></TableRow>}
-            {!loading && !listError && visible.map((user) => <TableRow key={user.id}>
+            {!loading && !listError && visible.slice(start, end).map((user) => <TableRow key={user.id}>
               <TableCell><strong className="admin-users-name">{user.full_name}</strong></TableCell>
               <TableCell><span className="admin-users-email" title={user.email}>{user.email}</span></TableCell>
               <TableCell><strong className="admin-user-role-label">{user.role}</strong></TableCell>
@@ -182,6 +184,7 @@ export function AdminUsersPage() {
           </TableBody>
         </OperatorTable>
       </div>
+)}</AdminTablePagination>
     </OperatorPanel>
     <Dialog open={Boolean(creating)} onOpenChange={(open) => { if (!open && !submitting) { setCreating(null); setFormError(''); } }}>
       {creating && <DialogContent className="admin-ud-modal">

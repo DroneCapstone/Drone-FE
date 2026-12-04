@@ -1,3 +1,5 @@
+import { AdminTablePagination } from '../../components/AdminTablePagination';
+import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { AssetHistoryLinks } from '../operations/HistoryUI';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
@@ -32,8 +34,7 @@ export function HubDetailPage() {
   }, [hubId]);
   const drones = hub?.assigned_drones ?? [];
   const batteries = hub?.assigned_batteries ?? [];
-  const date = hub?.updated_at ? new Date(hub.updated_at) : null;
-  const dateLabel = date && !Number.isNaN(date.getTime()) ? date.toLocaleString('en-GB') : '—';
+  const dateLabel = formatAdminDateTime(hub?.updated_at);
 
   return <AdminPageShell title={hub?.name ?? `Hub ${hubId ?? ''}`} description="" actions={hub ? <StatusBadge tone={hub.status?.toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{hub.status ?? '—'}</StatusBadge> : undefined}>
     <Link className="mb-4 inline-flex items-center gap-2 text-sm text-orange-600" to="/admin/network/hubs"><ArrowLeft size={15} />Back to Hubs</Link>
@@ -62,17 +63,21 @@ export function HubDetailPage() {
             <button type="button" role="tab" aria-selected={assetTab === 'batteries'} className={assetTab === 'batteries' ? 'is-active' : ''} onClick={() => setAssetTab('batteries')}>Batteries ({batteries.length})</button>
           </div>
         </div>
-        <div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table admin-pinned-actions"><TableHeader><TableRow><TableHead>Asset ID</TableHead><TableHead>Model</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
-          {assetTab === 'drones' ? drones.map((d) => <TableRow key={d.id}><TableCell><strong>{d.id}</strong></TableCell><TableCell>{d.model}</TableCell><TableCell>{d.status}</TableCell><TableCell><Link className="text-button" to={`/admin/network/drones/${encodeURIComponent(d.id)}`}>View</Link></TableCell></TableRow>) : batteries.map((b) => <TableRow key={b.id}><TableCell><strong>{b.id}</strong></TableCell><TableCell>{b.battery_model || '—'}</TableCell><TableCell>{b.status ?? '—'}</TableCell><TableCell><Link className="text-button" to={`/admin/network/batteries/${encodeURIComponent(b.id)}`}>View</Link></TableCell></TableRow>)}
+        <AdminTablePagination totalItems={assetTab === 'drones' ? drones.length : batteries.length} filterKey={JSON.stringify([hubId, assetTab])}>{(start, end) => (
+<div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table admin-pinned-actions"><TableHeader><TableRow><TableHead>Asset ID</TableHead><TableHead>Model</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
+          {assetTab === 'drones' ? drones.slice(start, end).map((d) => <TableRow key={d.id}><TableCell><strong>{d.id}</strong></TableCell><TableCell>{d.model}</TableCell><TableCell>{d.status}</TableCell><TableCell><Link className="text-button" to={`/admin/network/drones/${encodeURIComponent(d.id)}`}>View</Link></TableCell></TableRow>) : batteries.slice(start, end).map((b) => <TableRow key={b.id}><TableCell><strong>{b.id}</strong></TableCell><TableCell>{b.battery_model || '—'}</TableCell><TableCell>{b.status ?? '—'}</TableCell><TableCell><Link className="text-button" to={`/admin/network/batteries/${encodeURIComponent(b.id)}`}>View</Link></TableCell></TableRow>)}
           {(assetTab === 'drones' ? drones.length === 0 : batteries.length === 0) && <TableRow><TableCell colSpan={4}>No assets assigned.</TableCell></TableRow>}
         </TableBody></OperatorTable></div>
+)}</AdminTablePagination>
       </section>
       <section className="admin-hub-section" aria-labelledby="hub-spareparts">
         <h2 id="hub-spareparts" className="admin-hub-section-title"><Boxes size={17} aria-hidden="true" />Spare parts at this Hub</h2>
-        <div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table"><TableHeader><TableRow><TableHead>Part</TableHead><TableHead>Quantity</TableHead><TableHead>Minimum threshold</TableHead><TableHead>Stock alert</TableHead></TableRow></TableHeader><TableBody>
-          {spareStock.map((part) => <TableRow key={`${part.hub_id}:${part.part_category_id}`}><TableCell><strong>{part.part_name}</strong></TableCell><TableCell>{part.quantity}</TableCell><TableCell>{part.min_stock_threshold}</TableCell><TableCell>{part.is_low_stock ? 'Low stock' : 'Normal'}</TableCell></TableRow>)}
+        <AdminTablePagination totalItems={spareStock.length} filterKey={hubId ?? ""}>{(start, end) => (
+<div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table"><TableHeader><TableRow><TableHead>Part</TableHead><TableHead>Quantity</TableHead><TableHead>Minimum threshold</TableHead><TableHead>Stock alert</TableHead></TableRow></TableHeader><TableBody>
+          {spareStock.slice(start, end).map((part) => <TableRow key={`${part.hub_id}:${part.part_category_id}`}><TableCell><strong>{part.part_name}</strong></TableCell><TableCell>{part.quantity}</TableCell><TableCell>{part.min_stock_threshold}</TableCell><TableCell>{part.is_low_stock ? 'Low stock' : 'Normal'}</TableCell></TableRow>)}
           {!error && spareStock.length === 0 && <TableRow><TableCell colSpan={4}>No spare parts registered for this Hub.</TableCell></TableRow>}
         </TableBody></OperatorTable></div>
+)}</AdminTablePagination>
       </section>
     </div>}
   </AdminPageShell>;

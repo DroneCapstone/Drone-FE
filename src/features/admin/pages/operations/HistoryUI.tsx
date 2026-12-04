@@ -1,3 +1,4 @@
+import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, History, Image, ImageOff, RefreshCw, X } from 'lucide-react';
@@ -16,7 +17,7 @@ import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { adminErrorText } from '../../utils/adminDisplayText';
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { adminOperationsApi } from '../../api/adminOperationsApi';
-import { canonical, validTime, type HistoryEvent } from '../../api/adminHistoryApi';
+import { canonical, type HistoryEvent } from '../../api/adminHistoryApi';
 import './admin-history.css';
 export const BASE = '/admin/operations';
 export const paths = { missions: `${BASE}/missions`, swaps: `${BASE}/missions/swaps`, packages: `${BASE}/packages`, maintenance: `${BASE}/maintenance`, alerts: `${BASE}/maintenance/alerts` };
@@ -53,7 +54,7 @@ export function LoadState({ loading, error, reload, label = 'Loading records…'
     reload: () => void;
     label?: string;
 }) { return loading ? <OperatorLoadingState label={label}/> : error ? <div className="ah-message" role="alert">{error} <button type="button" className="text-button" onClick={reload}>Retry</button></div> : null; }
-export function dateText(s?: string) { const parsed = validTime(s ?? ''); return parsed ? new Date(parsed).toLocaleString('en-GB') : '—'; }
+export const dateText = formatAdminDateTime;
 export function pct(n?: number) { return n !== undefined && n >= 0 && n <= 100 ? `${n}%` : '—'; }
 export function Badge({ value }: {
     value: string;
@@ -93,7 +94,7 @@ export function HistoryTable<T>({ headers, items, render, toolbar, empty = 'No r
     empty?: string;
     className?: string;
     filterKey?: string;
-}) { const [page, setPage] = useState(1); useEffect(() => setPage(1), [filterKey]); const current = Math.min(page, Math.max(1, Math.ceil(items.length / OPERATOR_PAGE_SIZE))); return <OperatorPanel className="flush-panel ah-table-panel">{toolbar}<div className="table-wrap"><OperatorTable className={`admin-pinned-actions ${className}`}><TableHeader><TableRow>{headers.map(h => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader><TableBody>{items.slice((current - 1) * OPERATOR_PAGE_SIZE, current * OPERATOR_PAGE_SIZE).map((r, i) => render(r, (current - 1) * OPERATOR_PAGE_SIZE + i))}{!items.length && <TableRow><TableCell colSpan={headers.length} className="ah-empty">{empty}</TableCell></TableRow>}</TableBody></OperatorTable></div><OperatorPagination currentPage={current} totalItems={items.length} onPageChange={setPage} itemLabel="records"/></OperatorPanel>; }
+}) { const [page, setPage] = useState(1); useEffect(() => setPage(1), [filterKey]); const lastPage = Math.max(1, Math.ceil(items.length / OPERATOR_PAGE_SIZE)); const current = Math.min(page, lastPage); useEffect(() => setPage(value => Math.min(value, lastPage)), [lastPage]); return <OperatorPanel className="flush-panel ah-table-panel">{toolbar}<div className="table-wrap"><OperatorTable className={`admin-pinned-actions ${className}`}><TableHeader><TableRow>{headers.map(h => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader><TableBody>{items.slice((current - 1) * OPERATOR_PAGE_SIZE, current * OPERATOR_PAGE_SIZE).map((r, i) => render(r, (current - 1) * OPERATOR_PAGE_SIZE + i))}{!items.length && <TableRow><TableCell colSpan={headers.length} className="ah-empty">{empty}</TableCell></TableRow>}</TableBody></OperatorTable></div><OperatorPagination currentPage={current} totalItems={items.length} onPageChange={setPage} itemLabel="records"/></OperatorPanel>; }
 export function Facts({ values }: {
     values: [
         string,

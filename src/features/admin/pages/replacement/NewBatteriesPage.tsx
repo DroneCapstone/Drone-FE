@@ -1,3 +1,4 @@
+import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { AdminSummaryCard as CompactMetric } from "../../components/AdminSummaryCard";
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { useAdminConfirm } from '../../components/AdminConfirmDialog';
@@ -6,7 +7,7 @@ import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BatteryCharging, Box, CalendarDays, Trash2 } from 'lucide-react';
+import { BatteryCharging, Box, CalendarDays, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import { ActionButton } from '../../../../components/ui/ActionButton';
 import { Dialog, DialogTitle } from '../../../../components/ui/Dialog';
 import { AdminDialogContent as DialogContent } from '../../components/AdminDialogContent';
@@ -17,6 +18,13 @@ import { adminOperationsApi, apiError, type BatteryApi, type BatteryModelApi } f
 import './NewBatteriesQuantityDialog.css';
 
 const field = 'h-11 w-full rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 text-sm text-[var(--admin-text)] outline-none focus:border-[#FF6B00]';
+
+function thisWeekStart(): Date {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return date;
+}
 
 /** Model-level inventory matches Spare Parts. Individual Battery IDs remain
  * available via View units and for the existing replacement supply workflow. */
@@ -132,8 +140,9 @@ export function NewBatteriesPage() {
         </AdminSelect>}
         meta={`${shown.length} of ${modelSummary.length} battery models`}
       />
-      <div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Battery Model</TableHead><TableHead>Current Quantity</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
-        <TableBody>{shown.map((item) => <TableRow key={item.name}>
+      <AdminTablePagination totalItems={shown.length} filterKey={JSON.stringify([search, modelFilter])}>{(start, end) => (
+<div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Battery Model</TableHead><TableHead>Current Quantity</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
+        <TableBody>{shown.slice(start, end).map((item) => <TableRow key={item.name}>
           <TableCell><strong>{item.name}</strong></TableCell>
           <TableCell><strong className={item.quantity === 0 ? 'text-red-600' : undefined}>{item.quantity}</strong>{item.quantity === 0 && <small className="!text-red-600">Out of stock</small>}</TableCell>
           <TableCell><div className="flex flex-wrap items-center gap-2">
@@ -146,14 +155,16 @@ export function NewBatteriesPage() {
         </TableRow>)}
           {!loading && !error && !shown.length && <TableRow><TableCell colSpan={3} className="py-8 text-center text-[var(--admin-muted)]">No matching battery models.</TableCell></TableRow>}
         </TableBody></OperatorTable></div>
+)}</AdminTablePagination>
     </OperatorPanel>}
     {!loading && inventoryReady && expandedModel && <OperatorPanel className="flush-panel mt-4">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--admin-border)] p-4">
         <div><strong>{expandedModel}</strong><p className="text-xs text-[var(--admin-muted)]">Individual Battery IDs · {expandedUnits.length} unit(s)</p></div>
         <ActionButton variant="secondary" onClick={() => setExpandedModel(null)}>Close</ActionButton>
       </div>
-      <div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Battery ID</TableHead><TableHead>Created on</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader><TableBody>
-        {expandedUnits.map((battery) => <TableRow key={battery.id}>
+      <AdminTablePagination totalItems={expandedUnits.length} filterKey={expandedModel ?? ""}>{(start, end) => (
+<div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Battery ID</TableHead><TableHead>Created on</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader><TableBody>
+        {expandedUnits.slice(start, end).map((battery) => <TableRow key={battery.id}>
           <TableCell><strong>{battery.id}</strong></TableCell>
           <TableCell>{'—'}</TableCell>
           <TableCell><div className="flex items-center gap-2">
@@ -162,6 +173,7 @@ export function NewBatteriesPage() {
         </TableRow>)}
         {!loading && !error && expandedUnits.length === 0 && <TableRow><TableCell colSpan={3} className="p-5 text-center text-[var(--admin-muted)]">No new units in this model yet.</TableCell></TableRow>}
       </TableBody></OperatorTable></div>
+)}</AdminTablePagination>
     </OperatorPanel>}
 
     <Dialog open={creating} onOpenChange={(open) => !open && setCreating(false)}>

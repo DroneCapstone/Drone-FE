@@ -1,10 +1,12 @@
+import { OPERATOR_PAGE_SIZE, OperatorPagination } from '../../../operator/components/OperatorPagination';
+import { AdminTablePagination, AdminUnknownTotalPagination } from '../../components/AdminTablePagination';
 import { formatAdminDate } from '../../utils/adminDateTime';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminDateRangePicker } from '../../components/AdminDateRangePicker';
 import { AdminSelect } from '../../components/AdminSelect';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Download, FileSpreadsheet, MessageSquare, Plane, RotateCw, Star, Wallet } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, FileSpreadsheet, MessageSquare, Plane, RotateCw, Star, Wallet } from 'lucide-react';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { AdminPageShell } from '../../components/AdminPageShell';
 import { AdminApiError } from '../../api/adminOperationsApi';
@@ -77,12 +79,14 @@ function DailyChart({ rows, labels, currency = false }: { rows: ChartRow[]; labe
         {rows.map((row, i) => { let cumulative = 0; const x = left + slot * (i + 0.5); return <g key={`${row.date}-${i}`}><title>{row.date}: {row.values.map((n, j) => `${labels[j].label}: ${currency ? money(n) : count(n)}`).join(' · ')}{row.missionCount !== undefined ? ` · Missions: ${count(row.missionCount)}` : ''}</title>{row.values.map((v, j) => { const h = v / limit * height; cumulative += h; return <rect key={j} x={x - bar / 2} y={top + height - cumulative} width={bar} height={h} fill={labels[j].color} />; })}{(i % tickEvery === 0 || i === rows.length - 1 && (i % tickEvery) > 1) && <text x={x} y={top + height + 17} textAnchor="middle" className="report-axis">{dateLabel(row.date)}</text>}</g>; })}
       </svg>
     </div>
-    <details className="report-details"><summary>Daily breakdown</summary><div className="report-table-scroll"><OperatorTable><TableHeader><TableRow><TableHead>Date</TableHead>{labels.map(s => <TableHead key={s.label}>{s.label}</TableHead>)}{currency && <TableHead>Missions</TableHead>}</TableRow></TableHeader><TableBody>{rows.map((r, i) => <TableRow key={`${r.date}-${i}`}><TableCell>{formatAdminDate(r.date)}</TableCell>{r.values.map((v, j) => <TableCell key={j}>{currency ? money(v) : count(v)}</TableCell>)}{currency && <TableCell>{r.missionCount === undefined ? "—" : count(r.missionCount)}</TableCell>}</TableRow>)}</TableBody></OperatorTable></div></details>
+    <details className="report-details"><summary>Daily breakdown</summary><AdminTablePagination totalItems={rows.length} filterKey={JSON.stringify(rows.map(row => row.date))}>{(start, end) => (
+<div className="report-table-scroll"><OperatorTable><TableHeader><TableRow><TableHead>Date</TableHead>{labels.map(s => <TableHead key={s.label}>{s.label}</TableHead>)}{currency && <TableHead>Missions</TableHead>}</TableRow></TableHeader><TableBody>{rows.slice(start, end).map((r, i) => <TableRow key={`${r.date}-${i}`}><TableCell>{formatAdminDate(r.date)}</TableCell>{r.values.map((v, j) => <TableCell key={j}>{currency ? money(v) : count(v)}</TableCell>)}{currency && <TableCell>{r.missionCount === undefined ? "—" : count(r.missionCount)}</TableCell>}</TableRow>)}</TableBody></OperatorTable></div>
+)}</AdminTablePagination></details>
   </>;
 }
 
 type ReportTab = 'performance' | 'feedback';
-const ratingPageSize = 20;
+const ratingPageSize = OPERATOR_PAGE_SIZE;
 const reviewDate = formatAdminDate;
 export function AdminReportsPage() {
   const [tab, setTab] = useState<ReportTab>('performance');
@@ -207,9 +211,15 @@ export function AdminReportsPage() {
           <ReportContent state={ratingRows} label="customer reviews">{data => {
             const visible = data.ratings.slice(0, ratingPageSize);
             const hasNext = data.ratings.length > ratingPageSize;
+            const knownTotal = rating === '' ? data.total : ratingSummary.data?.distribution?.find(row => row.stars === Number(rating))?.count;
+            const loadedEnd = page * ratingPageSize + visible.length;
+            // A stale or unfiltered total must not create nonexistent pages.
+            const exactTotal = !hasNext && (page === 0 || visible.length > 0)
+              ? loadedEnd
+              : knownTotal !== undefined && hasNext && knownTotal > loadedEnd ? knownTotal : undefined;
             return <>
               {visible.length ? <div className="report-table-scroll"><OperatorTable className="report-review-table"><TableHeader><TableRow><TableHead>Order</TableHead><TableHead>Customer</TableHead><TableHead>Rating</TableHead><TableHead>Comment</TableHead><TableHead>Date</TableHead></TableRow></TableHeader><TableBody>{visible.map(review => <TableRow key={review.id}><TableCell>{review.order_id}</TableCell><TableCell>{review.customer_id}</TableCell><TableCell><span className="report-star-label">{review.rating}.0<Star size={15} /></span></TableCell><TableCell className="report-review-comment">{review.comment.trim() || '—'}</TableCell><TableCell>{reviewDate(review.created_at)}</TableCell></TableRow>)}</TableBody></OperatorTable></div> : <p className="report-message">No reviews found.</p>}
-              {(visible.length > 0 || page > 0) && <div className="report-pagination"><span>{visible.length ? `Showing ${count(page * ratingPageSize + 1)}–${count(page * ratingPageSize + visible.length)} reviews` : 'No reviews on this page'}</span><div><button type="button" className="button button-secondary" aria-label="Previous page" disabled={page === 0} onClick={() => setPage(n => Math.max(0, n - 1))}><ChevronLeft size={16} /></button><span>Page {page + 1}</span><button type="button" className="button button-secondary" aria-label="Next page" disabled={!hasNext} onClick={() => setPage(n => n + 1)}><ChevronRight size={16} /></button></div></div>}
+              {exactTotal !== undefined ? <OperatorPagination currentPage={page + 1} totalItems={exactTotal} pageSize={ratingPageSize} itemLabel="reviews" onPageChange={next => setPage(next - 1)} /> : <AdminUnknownTotalPagination page={page + 1} pageSize={ratingPageSize} rowCount={visible.length} hasNext={hasNext} itemLabel="reviews" onPageChange={next => setPage(next - 1)} />}
             </>;
           }}</ReportContent>
         </Panel>
