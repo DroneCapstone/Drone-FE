@@ -46,10 +46,10 @@ import {
 
 import {
   pickString,
-  technicianApiRequest,
-  TechnicianApiError,
   unwrapObject,
 } from "../api/httpClient";
+
+import { changePassword, ChangePasswordError } from "../../auth/services/changePassword";
 
 import {
   useTechnicianProfileQuery,
@@ -1277,19 +1277,6 @@ function ProfileField({
   );
 }
 
-// Keep the request contract in one place. The shared API client adds /api/v1
-// through API_BASE_URL and attaches the current authenticated session.
-// Verify old_password/new_password against the Backend Swagger request schema.
-async function changeTechnicianPassword(oldPassword: string, newPassword: string) {
-  return technicianApiRequest("/auth/change-password", {
-    method: "POST",
-    body: JSON.stringify({
-      old_password: oldPassword,
-      new_password: newPassword,
-    }),
-  });
-}
-
 function ChangePasswordDialog({ onClose, onSuccess }: {
   onClose: () => void;
   onSuccess: () => void;
@@ -1331,21 +1318,16 @@ function ChangePasswordDialog({ onClose, onSuccess }: {
     submitLock.current = true;
     setPending(true);
     try {
-      await changeTechnicianPassword(currentPassword, newPassword);
+      await changePassword(currentPassword, newPassword, confirmPassword);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       onSuccess();
     } catch (cause) {
       // Do not display/log raw validation payloads; they may echo passwords.
-      const status = cause instanceof TechnicianApiError ? cause.status : undefined;
-      setError(status === 400 || status === 401 || status === 403
-        ? "Password change was rejected. Check your current password and password requirements, or sign in again if your session expired."
-        : status === 422
-          ? "Check the password requirements and try again."
-          : status === 404
-            ? "Password change is currently unavailable."
-            : "Unable to confirm the password change. If the connection failed, verify your credentials before trying again.");
+      setError(cause instanceof ChangePasswordError
+        ? cause.message
+        : "Unable to change password. Please try again.");
     } finally {
       submitLock.current = false;
       setPending(false);

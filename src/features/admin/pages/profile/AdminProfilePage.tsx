@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChangePasswordSection } from "../../../auth/components/ChangePasswordSection";
 import { ActionButton } from "../../../../components/ui/ActionButton";
 import { StatusBadge } from "../../../../components/ui/StatusBadge";
 import { OperatorPanel } from "../../../operator/components/OperatorPanel";
@@ -38,7 +39,7 @@ export function AdminProfilePage() {
             <div className="form-actions"><span className="text-sm text-[var(--green)]">{saved ? "Profile saved." : ""}</span><ActionButton onClick={save}>Save changes</ActionButton></div>
           </OperatorPanel>
           <OperatorPanel title="Security">
-            <p className="text-sm text-[var(--muted)]">Password changes should reuse the existing authentication reset/change-password flow. Admin never sees another user's plain password.</p>
+            <ChangePasswordSection />
           </OperatorPanel>
         </div>
       </div>
