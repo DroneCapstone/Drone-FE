@@ -120,7 +120,7 @@ export async function combineDispatchProofs(dispatchUrl: string, bundleUrl: stri
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Unable to prepare proof images.");
-  const labels = ["Drone / dispatch proof", "Bundled packages proof"];
+  const labels = ["Drone / dispatch proof", "Consolidated packages proof"];
   const width = 1280;
   const header = 34;
   const gap = 12;
@@ -174,14 +174,14 @@ function BundleProofField({ url, onChange, onBusy, disabled }: {
     }
   }
   return <div>
-    <p className="mb-2 text-[13px] font-medium text-[var(--tech-text)]">Bundled packages proof <span className="text-orange-500">*</span></p>
-    <p className="mb-2 text-[12px] text-[var(--tech-muted)]">Show all bundled parcels and their order labels in one photo.</p>
+    <p className="mb-2 text-[13px] font-medium text-[var(--tech-text)]">Consolidated packages proof <span className="text-orange-500">*</span></p>
+    <p className="mb-2 text-[12px] text-[var(--tech-muted)]">Show all consolidated parcels and their order labels in one photo.</p>
     {url ? <div className="rounded-md border border-[var(--tech-border)] p-2">
-      <button type="button" onClick={() => setExpanded(true)} aria-label="View bundled packages proof" className="relative block w-full overflow-hidden rounded-md bg-[var(--tech-surface-2)]"><img src={url} alt="Bundled packages proof" className="h-36 w-full object-contain"/><ZoomIn size={16} className="absolute bottom-2 right-2 text-orange-500"/></button>
+      <button type="button" onClick={() => setExpanded(true)} aria-label="View consolidated packages proof" className="relative block w-full overflow-hidden rounded-md bg-[var(--tech-surface-2)]"><img src={url} alt="Consolidated packages proof" className="h-36 w-full object-contain"/><ZoomIn size={16} className="absolute bottom-2 right-2 text-orange-500"/></button>
       <div className="mt-2 flex items-center justify-between gap-2"><span className="min-w-0 break-all text-xs text-[var(--tech-muted)]">{name}</span><button type="button" disabled={disabled} onClick={() => { request.current++; onChange(""); setName(""); setError(""); }} className="shrink-0 text-xs text-orange-500 disabled:opacity-50">Remove</button></div>
-    </div> : <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed border-[var(--tech-border)] p-5 text-center text-[13px] text-[var(--tech-text-secondary)] hover:border-orange-500"><ImagePlus size={22} className="text-orange-500"/><span>{reading ? "Preparing image..." : "Choose image"}</span><span className="text-xs text-[var(--tech-muted)]">JPG, PNG, WebP · Up to 10 MB</span><input aria-label="Bundled packages proof" type="file" disabled={reading || disabled} accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void select(file); }}/></label>}
+    </div> : <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed border-[var(--tech-border)] p-5 text-center text-[13px] text-[var(--tech-text-secondary)] hover:border-orange-500"><ImagePlus size={22} className="text-orange-500"/><span>{reading ? "Preparing image..." : "Choose image"}</span><span className="text-xs text-[var(--tech-muted)]">JPG, PNG, WebP · Up to 10 MB</span><input aria-label="Consolidated packages proof" type="file" disabled={reading || disabled} accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void select(file); }}/></label>}
     {error && <p role="alert" className="mt-2 text-xs text-red-500">{error}</p>}
-    {expanded && url && <FullImage url={url} label="Bundled packages proof" close={() => setExpanded(false)}/>}
+    {expanded && url && <FullImage url={url} label="Consolidated packages proof" close={() => setExpanded(false)}/>}
   </div>;
 }
 
