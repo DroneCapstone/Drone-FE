@@ -318,7 +318,7 @@ function toOperatorOrder(raw: BackendOperatorOrder): Order {
   return {
     id: String(raw.id),
     missionId: (raw.mission_id ?? raw.missionId)?.trim() || undefined,
-    customerName: raw.customer_name?.trim() || String(raw.customer_id ?? '—'),
+    customerName: raw.customer_name?.trim() || (raw.customer_id ? 'Unknown customer' : 'Guest'),
     customerPhone: raw.customer_phone?.trim() || '—',
     packageLabel: raw.package_label || '—',
     packageType: raw.package_type || '—',

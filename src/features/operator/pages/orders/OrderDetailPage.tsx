@@ -79,9 +79,6 @@ export function OrderDetailPage() {
   const planning = getOrderPlanningBadge(order, missions);
   const actionable = canCreateMissionForOrder(order, missions);
   const linkedMissionId = deliveryMission?.id ?? (planning === 'Planned' ? order.missionId : undefined);
-  const customerFieldLabel = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.customerName)
-    ? 'Customer ID'
-    : 'Customer';
 
   return (
     <OrderPageShell active="/operator/orders/all">
@@ -108,7 +105,7 @@ export function OrderDetailPage() {
             <dl className="review-values">
               <div><dt>Delivery mode</dt><dd>{order.deliveryMode}</dd></div>
               <div>
-                <dt>{customerFieldLabel}</dt>
+                <dt>Customer</dt>
                 <dd style={{ overflowWrap: 'anywhere' }}>{order.customerName}</dd>
               </div>
               <div><dt>Origin Hub</dt><dd>{hubName(order.originHubId, order.originHubName)}</dd></div>
