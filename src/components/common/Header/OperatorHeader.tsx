@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { getOperatorProfile, operatorProfileKey } from "../../../features/operator/api/profileApi";
 import { NavLink, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../../features/auth/hooks/useAuth";
@@ -36,6 +38,14 @@ export function OperatorHeader({
 }: OperatorHeaderProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  // Observe verified profile data without issuing a new request on every screen.
+  const { data: profile } = useQuery({
+    queryKey: operatorProfileKey(user?.id ?? ""),
+    queryFn: ({ signal }) => getOperatorProfile(user?.id ?? "", signal),
+    enabled: false,
+  });
+  const displayName = profile?.name || user?.name;
+  const displayEmail = profile?.email || user?.email;
   const { data: unreadCount = 0 } = useOperatorUnreadCountQuery();
   const unreadBadge = unreadCount > 99 ? "99+" : String(unreadCount);
 
@@ -84,9 +94,9 @@ export function OperatorHeader({
                 className="profile-chip profile-chip-button"
                 aria-label="Open profile menu"
               >
-                <span className="avatar">{getInitials(user?.name)}</span>
+                <span className="avatar">{getInitials(displayName)}</span>
                 <span>
-                  <strong>{user?.name ?? "Operator"}</strong>
+                  <strong>{displayName ?? "Operator"}</strong>
                   <small>{user?.role ?? "operator"}</small>
                 </span>
                 <Icon name="chevron" size={13} />
@@ -96,8 +106,8 @@ export function OperatorHeader({
             <DropdownMenuContent align="end" className="profile-popover">
               <DropdownMenuLabel asChild>
                 <div className="profile-popover-head">
-                  <strong>{user?.name ?? "Operator"}</strong>
-                  <small>{user?.email}</small>
+                  <strong>{displayName ?? "Operator"}</strong>
+                  <small>{displayEmail}</small>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />

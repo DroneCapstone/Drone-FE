@@ -1,0 +1,30 @@
+.op-account-profile .profile-card h2,
+.op-account-profile .profile-card p { overflow-wrap: anywhere; }
+.op-account-profile .profile-meta strong { text-transform: capitalize; }
+.op-account-profile .fields input[readonly] { color: var(--muted); background: var(--surface-2); cursor: default; }
+.op-account-profile .op-profile-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.op-account-profile .op-profile-actions p { margin-right: auto; flex: 1 1 180px; }
+.op-profile-error, .op-profile-success { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.op-profile-error { color: var(--red, #dc2626); }
+.op-profile-success { color: var(--green, #16834b); }
+.op-profile-load-error, .op-profile-security-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.op-profile-security-row > svg { flex: none; color: var(--muted); }
+.op-profile-security-row > div { flex: 1 1 160px; }
+.op-profile-security-row strong { font-size: 13px; }
+.op-profile-security-row p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.op-profile-password-success { margin-top: 12px; }
+.op-profile-dialog { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100% - 32px)); max-height: 90dvh; padding: 0; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-family: var(--op-font, 'IBM Plex Sans', sans-serif); box-shadow: 0 16px 48px #0003; }
+.op-profile-dialog::backdrop { background: rgba(0, 0, 0, .48); }
+.op-profile-dialog-header, .op-profile-dialog-footer { display: flex; align-items: center; gap: 8px; padding: 16px 20px; }
+.op-profile-dialog-header { justify-content: space-between; border-bottom: 1px solid var(--border); }
+.op-profile-dialog-header h2 { margin: 0; font-size: 17px; font-weight: 650; }
+.op-profile-dialog-body { padding: 20px; }
+.op-profile-dialog-footer { justify-content: flex-end; flex-wrap: wrap; border-top: 1px solid var(--border); }
+.op-profile-close, .op-profile-password-input button { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); background: transparent; border: 0; border-radius: 5px; cursor: pointer; }
+.op-profile-close { width: 30px; height: 30px; }
+.op-profile-password-input { position: relative; }
+.op-profile-dialog .op-profile-password-input input { padding-right: 42px; }
+.op-profile-password-input button { position: absolute; top: 50%; right: 5px; transform: translateY(-50%); width: 32px; height: 32px; }
+.op-profile-close:hover, .op-profile-password-input button:hover { color: var(--orange); }
+.op-profile-close:disabled, .op-profile-password-input button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 520px) { .op-account-profile .op-profile-security-row > button { width: 100%; } }
