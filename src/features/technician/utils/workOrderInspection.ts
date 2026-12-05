@@ -6,7 +6,7 @@ export const defectTemplates = {
   BATTERY_BMS: { label: "Battery / BMS failure", items: ["Check battery voltage", "Check battery cells balance", "Inspect battery case for damage", "Test BMS communication"] },
   SENSOR_GPS: { label: "Sensor / GPS failure", items: ["Check GPS module", "Check compass calibration", "Check barometer", "Verify IMU orientation"] },
   FRAME_DAMAGE: { label: "Frame damage", items: ["Inspect frame for cracks", "Check arm alignment", "Verify landing gear"] },
-  PROPELLER_DAMAGE: { label: "Propeller damage", items: ["Inspect all 4 propellers", "Check propeller balance", "Verify propeller mounting"] },
+  PROPELLER_DAMAGE: { label: "Propeller damage", items: ["Inspect all propellers", "Check propeller balance", "Verify propeller mounting"] },
   OTHER: { label: "Other", items: ["General inspection"] },
 } as const;
 export type DefectType = keyof typeof defectTemplates;
