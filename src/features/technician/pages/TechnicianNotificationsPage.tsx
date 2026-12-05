@@ -20,6 +20,8 @@ import {
 
   Plane,
 
+  PackageCheck,
+
   Trash2,
 
 } from "lucide-react";
@@ -114,6 +116,8 @@ type NotificationType =
 
   | "incoming"
 
+  | "outbound"
+
   | "inspection"
 
   | "battery"
@@ -168,47 +172,76 @@ type TechnicianNotification = {
 
 
 
-/*
+// Route specific notification events before generic types such as MISSION_STATUS.
+function classifyNotification(value: Record<string, unknown>, title: string): NotificationType {
+  const normalize = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const sources = [value, value.payload, value.details, value.data, value.metadata].filter(isRecord);
+  const nested = sources.flatMap(source => [source.details, source.payload].filter(isRecord));
+  const records = [...sources, ...nested];
+  const eventCodes = records.flatMap(source =>
+    ["event", "event_type", "event_code", "stage"].map(key => normalize(pickString(source, [key], ""))),
+  ).filter(Boolean);
+  const typeCodes = records.flatMap(source =>
+    ["notifications_type", "notification_type", "type"].map(key => normalize(pickString(source, [key], ""))),
+  ).filter(Boolean);
 
- * Notifications are informational events for Technician.
+  const classifySpecific = (code: string): NotificationType | undefined => {
+    if (/WORK_?ORDER.*OVERDUE|OVERDUE.*WORK_?ORDER|^OVERDUE$/.test(code)) return "overdue";
+    if (/WORK_?ORDER/.test(code)) return "work_order";
+    // Relay arrival and approaching events require physical handling in Transit.
+    if (/RELAY.*ARRIV|ARRIV.*RELAY|APPROACH|INCIDENT_RETURN|RETURN.*INCIDENT|EMERGENCY_LAND|DIVERT/.test(code)) return "incoming";
+    if (/INSPECTION|MAINTENANCE/.test(code)) return "inspection";
+    if (/ORDER_INCOMING|INCOMING_(ORDER|PACKAGE|PARCEL)|PACKAGE_INCOMING|PARCEL_INCOMING|MISSION_SCHEDUL|SCHEDULED_MISSION|MISSION_ASSIGNED|ASSIGNED_MISSION|ORDER_AWAITING_DROP_OFF|PACKAGE_AWAITING_DROP_OFF/.test(code)) return "outbound";
+    if (/LOW_BATTERY|BATTERY_LOW|BATTERY.*ALERT|BATTERY_CRITICAL/.test(code)) return "battery";
+    return undefined;
+  };
 
- *
+  for (const code of eventCodes) {
+    const category = classifySpecific(code);
+    if (category) return category;
+  }
+  // Some BE list responses expose only a broad type. Titles identify the actual
+  // event without interpreting incidental text in the notification message.
+  const text = normalize(title);
+  const titleCategory = classifySpecific(text);
+  if (titleCategory) return titleCategory;
+  if (/MISSION.*SCHEDUL|SCHEDUL.*MISSION|MISSION.*ASSIGN/.test(text)) return "outbound";
+  for (const code of typeCodes) {
+    const category = classifySpecific(code);
+    if (category) return category;
+  }
+  // Keep the original routing for existing battery/work-order categories and
+  // unrecognized notifications; do not change any API or notification actions.
+  const rawType = normalize(pickString(value, ["type", "notification_type", "notifications_type"], "incoming"));
+  if (rawType.includes("BATTERY")) return "battery";
+  if (rawType.includes("WORK")) return "work_order";
+  if (rawType.includes("OVERDUE")) return "overdue";
+  return "incoming";
+}
 
- * IMPORTANT:
-
- * - Incoming notification only tells Technician that a drone is
-
- *   heading to this hub.
-
- * - Arrival confirmation is NOT performed here.
-
- * - Technician confirms arrival only in Transit Missions.
-
- *
-
- * Maintenance Alerts remain separate:
-
- * - Schedule / Incident / Hub inspection
-
- * - Alert -> Create Work Order
-
- *
-
- * Notification examples:
-
- * - Incoming drone
-
- * - Scheduled inspection reminder
-
- * - Low battery
-
- * - Work order assigned
-
- * - Overdue work order
-
- */
-
-
+function notificationDestination(notification: TechnicianNotification): { path: string; label: string } | null {
+  switch (notification.type) {
+    case "outbound":
+      return { path: "/technician/deliveries/outbound", label: "View outbound deliveries" };
+    case "inspection":
+      return { path: "/technician/maintenance/alerts", label: "View maintenance alerts" };
+    case "incoming":
+      return { path: "/technician/fleet/transit", label: "View transit mission" };
+    case "work_order":
+    case "overdue":
+      if (notification.workOrderId) {
+        return { path: `/technician/maintenance/work-orders/${notification.workOrderId}`, label: "View work order" };
+      }
+      // Preserve the existing drone-detail fallback when the work order ID is absent.
+      return notification.droneId
+        ? { path: `/technician/fleet/${notification.droneId}`, label: "View drone details" }
+        : null;
+    case "battery":
+      return notification.droneId
+        ? { path: `/technician/fleet/${notification.droneId}`, label: "View drone details" }
+        : null;
+  }
+}
 
 function mapApiNotification(
 
@@ -226,35 +259,8 @@ function mapApiNotification(
 
 
 
-  const rawType = pickString(value, ["type", "notification_type"], "incoming")
-
-    .toLowerCase()
-
-    .replace(/[\s-]+/g, "_");
-
-
-
-  const type: NotificationType =
-
-    rawType.includes("battery")
-
-      ? "battery"
-
-      : rawType.includes("work")
-
-        ? "work_order"
-
-        : rawType.includes("overdue")
-
-          ? "overdue"
-
-          : rawType.includes("inspection") || rawType.includes("maintenance")
-
-            ? "inspection"
-
-            : "incoming";
-
-
+  const title = pickString(value, ["title", "subject"], "Notification");
+  const type = classifyNotification(value, title);
 
   const createdAt = pickString(value, ["created_at", "timestamp", "sent_at"], "");
 
@@ -270,7 +276,7 @@ function mapApiNotification(
 
     type,
 
-    title: pickString(value, ["title", "subject"], "Notification"),
+    title,
 
     message: pickString(value, ["message", "body", "content"], ""),
 
@@ -695,108 +701,11 @@ export function TechnicianNotificationsPage() {
 
 
 
-  const handleViewDetail = async (
-
-    notification: TechnicianNotification,
-
-  ) => {
-
-    if (notification.unread) {
-
-      await markAsRead(notification);
-
-    }
-
-
-
-    /*
-
-     * Incoming:
-
-     * Only navigate to Transit Missions.
-
-     * Confirm Arrival is performed there.
-
-     */
-
-    if (
-
-      notification.type ===
-
-      "incoming"
-
-    ) {
-
-      navigate(
-
-        "/technician/fleet/transit",
-
-      );
-
-
-
-      return;
-
-    }
-
-
-
-    /*
-
-     * Work order / overdue:
-
-     * Go directly to Work Order Detail.
-
-     */
-
-    if (
-
-      (notification.type ===
-
-        "work_order" ||
-
-        notification.type ===
-
-          "overdue") &&
-
-      notification.workOrderId
-
-    ) {
-
-      navigate(
-
-        `/technician/maintenance/work-orders/${notification.workOrderId}`,
-
-      );
-
-
-
-      return;
-
-    }
-
-
-
-    /*
-
-     * Inspection reminder / battery:
-
-     * Open Drone Detail.
-
-     */
-
-    if (notification.droneId) {
-
-      navigate(
-
-        `/technician/fleet/${notification.droneId}`,
-
-      );
-
-    }
-
+  const handleViewDetail = async (notification: TechnicianNotification) => {
+    if (notification.unread) await markAsRead(notification);
+    const destination = notificationDestination(notification);
+    if (destination) navigate(destination.path);
   };
-
 
 
   const getIcon = (
@@ -806,6 +715,9 @@ export function TechnicianNotificationsPage() {
   ) => {
 
     switch (type) {
+
+      case "outbound":
+        return PackageCheck;
 
       case "incoming":
 
@@ -855,6 +767,9 @@ export function TechnicianNotificationsPage() {
 
     switch (type) {
 
+      case "outbound":
+        return "Outbound";
+
       case "incoming":
 
         return "Incoming";
@@ -897,6 +812,7 @@ export function TechnicianNotificationsPage() {
 
     switch (type) {
 
+      case "outbound":
       case "incoming":
 
         return "border-orange-500/30 text-orange-500";
@@ -939,6 +855,7 @@ export function TechnicianNotificationsPage() {
 
     switch (type) {
 
+      case "outbound":
       case "incoming":
 
         return "text-orange-500";
@@ -973,50 +890,8 @@ export function TechnicianNotificationsPage() {
 
 
 
-  const getActionTitle = (
-
-    notification:
-
-      TechnicianNotification,
-
-  ) => {
-
-    if (
-
-      notification.type ===
-
-      "incoming"
-
-    ) {
-
-      return "View transit mission";
-
-    }
-
-
-
-    if (
-
-      notification.type ===
-
-        "work_order" ||
-
-      notification.type ===
-
-        "overdue"
-
-    ) {
-
-      return "View work order";
-
-    }
-
-
-
-    return "View drone details";
-
-  };
-
+  const getActionTitle = (notification: TechnicianNotification) =>
+    notificationDestination(notification)?.label ?? (notification.type === "work_order" || notification.type === "overdue" ? "View work order" : "View drone details");
 
 
   return (
