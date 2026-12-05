@@ -1,3 +1,4 @@
+import { AdminTablePagination } from '../AdminTablePagination';
 import { useState } from 'react';
 import { Search, ArrowRight, PlaneTakeoff, Clock3, CalendarDays } from 'lucide-react';
 import { AdminSummaryCard } from '../AdminSummaryCard';
@@ -26,13 +27,15 @@ export function DroneFlightHistoryTab({ droneId, flights, lastRecordedFlight, on
         <span className="sr-only">Search flights</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search flight, mission or route…"/></label>
         <span className="dd-toolbar-meta">{visible.length} sample records · Read only</span>
       </div>
-      <div className="dd-table-scroll"><table className="dd-table"><thead><tr>
+      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([droneId, query])}>{(start, end) => (
+<div className="dd-table-scroll"><table className="dd-table"><thead><tr>
         <th>Flight ID</th><th>Mission</th><th>Route</th><th>Departure</th><th>Status</th><th>Action</th>
-      </tr></thead><tbody>{visible.map((f) => <tr key={f.id}>
+      </tr></thead><tbody>{visible.slice(start, end).map((f) => <tr key={f.id}>
         <td><strong>{f.id}</strong></td><td>{f.missionId}</td><td>{f.route}</td><td>{formatDroneDate(f.departure)}</td>
         <td><DetailBadge tone="green">{f.status}</DetailBadge></td>
         <td><button className="dd-action-link" type="button" onClick={() => onOpen(f)}>View details <ArrowRight size={13} aria-hidden="true"/></button></td>
       </tr>)}{!visible.length && <tr><td colSpan={6} className="dd-empty">No matching flight records.</td></tr>}</tbody></table></div>
+)}</AdminTablePagination>
     </DetailCard>
   </div>;
 }

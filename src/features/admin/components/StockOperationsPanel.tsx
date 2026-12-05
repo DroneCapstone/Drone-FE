@@ -1,3 +1,5 @@
+import { AdminTablePagination } from './AdminTablePagination';
+import { formatAdminDateTime } from '../utils/adminDateTime';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../operator/components/OperatorTable";
 import { useAdminConfirm } from './AdminConfirmDialog';
 import { invalidateAdminReads } from '../api/adminHttp';
@@ -73,11 +75,13 @@ export function StockOperationsPanel({ hubs, parts, stocks, onChanged }: {
     </OperatorPanel>
     <OperatorPanel title="Stock movement history" eyebrow="STOCK HISTORY">
       {logError&&<p role="alert" className="p-3 text-xs text-red-500">{logError} <button type="button" className="text-button" onClick={()=>{invalidateAdminReads();void loadLogs();}}>Retry</button></p>}
-      {logsLoading ? <OperatorLoadingState label="Loading stock history…" compact /> : <div className="table-wrap"><OperatorTable><TableHeader><TableRow><TableHead>When</TableHead><TableHead>Hub</TableHead><TableHead>Part</TableHead><TableHead>Change</TableHead><TableHead>Reason</TableHead><TableHead>Reference</TableHead></TableRow></TableHeader><TableBody>
-        {logs.slice(0,100).map(l=><TableRow key={l.id}><TableCell>{l.created_at?new Date(l.created_at).toLocaleString('en-GB'):'—'}</TableCell>
+      {logsLoading ? <OperatorLoadingState label="Loading stock history…" compact /> : <AdminTablePagination totalItems={logs.length} showPagination={!logError}>{(start, end) => (
+<div className="table-wrap"><OperatorTable><TableHeader><TableRow><TableHead>When</TableHead><TableHead>Hub</TableHead><TableHead>Part</TableHead><TableHead>Change</TableHead><TableHead>Reason</TableHead><TableHead>Reference</TableHead></TableRow></TableHeader><TableBody>
+        {logs.slice(start, end).map(l=><TableRow key={l.id}><TableCell>{formatAdminDateTime(l.created_at)}</TableCell>
           <TableCell>{hubs.find(h=>h.id===l.hub_id)?.name??l.hub_id}</TableCell><TableCell>{l.part_name??l.part_category_id}</TableCell><TableCell>{l.quantity_delta}</TableCell><TableCell>{adminDisplayText(l.reason)}</TableCell><TableCell>{l.reference_id??'—'}</TableCell></TableRow>)}
         {!logError&&!logs.length&&<TableRow><TableCell colSpan={6}>No stock movements recorded.</TableCell></TableRow>}
-      </TableBody></OperatorTable></div>}
+      </TableBody></OperatorTable></div>
+)}</AdminTablePagination>}
     </OperatorPanel>
   </div>;
 }

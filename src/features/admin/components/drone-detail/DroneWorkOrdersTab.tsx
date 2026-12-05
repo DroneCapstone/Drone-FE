@@ -1,3 +1,4 @@
+import { AdminTablePagination } from '../AdminTablePagination';
 import { AdminSelect } from '../AdminSelect';
 import { useState } from 'react';
 import { Search, ArrowRight } from 'lucide-react';
@@ -5,16 +6,18 @@ import type { DroneWorkOrder } from './droneDetailData';
 import { formatDroneDate } from './droneDetailData';
 import { DetailBadge, DetailCard } from './DroneDetailUI';
 
-export function WorkOrdersTable({ orders, onOpen, recent = false, showAction = false }: {
+export function WorkOrdersTable({ orders, onOpen, recent = false, showAction = false, filterKey = '' }: {
   orders: DroneWorkOrder[];
   recent?: boolean;
   showAction?: boolean;
+  filterKey?: string;
   onOpen: (order: DroneWorkOrder) => void;
 }) {
   const entries = recent ? orders.slice(0, 2) : orders;
-  return <div className="dd-table-scroll"><table className="dd-table">
+  return <AdminTablePagination totalItems={entries.length} filterKey={filterKey} showPagination={!recent}>{(start, end) => (
+<div className="dd-table-scroll"><table className="dd-table">
     <thead><tr><th>Work order</th><th>Issue</th><th>Status</th><th>Technician</th><th>Updated at</th>{showAction && <th>Action</th>}</tr></thead>
-    <tbody>{entries.map((r) => <tr key={r.id}>
+    <tbody>{entries.slice(start, end).map((r) => <tr key={r.id}>
       <td>{showAction ? <strong>{r.id}</strong> : <button type="button" className="dd-inline-link" onClick={() => onOpen(r)}>{r.id} ↗</button>}</td>
       <td>{r.issue}</td>
       <td><DetailBadge tone={r.status === 'COMPLETED' ? 'green' : 'blue'}>{r.status === 'COMPLETED' ? 'COMPLETED' : 'IN PROGRESS'}</DetailBadge></td>
@@ -23,7 +26,8 @@ export function WorkOrdersTable({ orders, onOpen, recent = false, showAction = f
     </tr>)}
       {!entries.length && <tr><td colSpan={showAction ? 6 : 5} className="dd-empty">No matching work orders.</td></tr>}
     </tbody>
-  </table></div>;
+  </table></div>
+)}</AdminTablePagination>;
 }
 
 export function DroneWorkOrdersTab({ orders, onOpen }: { orders: DroneWorkOrder[]; onOpen: (order: DroneWorkOrder) => void }) {
@@ -41,7 +45,7 @@ export function DroneWorkOrdersTab({ orders, onOpen }: { orders: DroneWorkOrder[
         </AdminSelect>
         <span className="dd-toolbar-meta">{list.length} work order(s) · View only</span>
       </div>
-      <WorkOrdersTable orders={list} onOpen={onOpen} showAction />
+      <WorkOrdersTable orders={list} onOpen={onOpen} showAction filterKey={JSON.stringify([search, status])} />
     </DetailCard>
     {/* <div className="dd-role-callout"><Wrench size={16} aria-hidden="true"/><span>The Technician handles diagnosis, replacement requests, inspections, and completion. Admin views progress across the fleet.</span></div> */}
   </div>;

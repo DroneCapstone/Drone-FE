@@ -1,3 +1,5 @@
+import { AdminTablePagination } from '../../components/AdminTablePagination';
+import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { AdminSummaryCard as ReplacementMetric } from "../../components/AdminSummaryCard";
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { useAdminConfirm } from '../../components/AdminConfirmDialog';
@@ -98,7 +100,7 @@ function ReplacementStatusText({ status }: { status: AdminEffectiveStatus }) {
 
 }
 
-const time = (date?: string) => date ? new Date(date).toLocaleString('en-GB') : '—';
+const time = formatAdminDateTime;
 
 const adminDialogFont = '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
@@ -310,19 +312,21 @@ export function ApprovalsPage() {
 
       />
 
-      <div className="table-wrap"><OperatorTable className="admin-pinned-actions">
+      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, type, filter])} showPagination={!loading && !error}>{(start, end) => (
+<div className="table-wrap"><OperatorTable className="admin-pinned-actions">
 
-        <TableHeader><TableRow><TableHead>Request</TableHead><TableHead>Damaged item</TableHead><TableHead>Receiving Hub</TableHead><TableHead>Technician</TableHead><TableHead>Qty</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Request</TableHead><TableHead>Time</TableHead><TableHead>Damaged item</TableHead><TableHead>Receiving Hub</TableHead><TableHead>Technician</TableHead><TableHead>Qty</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
 
         <TableBody>
 
-          {visible.map((entry) => {
+          {visible.slice(start, end).map((entry) => {
 
             const entryStatus = effectiveStatus(entry);
 
             return <TableRow key={entry.id}>
 
-              <TableCell><strong>{entry.id}</strong><small>{time(entry.createdAt)}</small></TableCell>
+              <TableCell><strong>{entry.id}</strong></TableCell>
+              <TableCell className="whitespace-nowrap">{time(entry.createdAt)}</TableCell>
 
               <TableCell><strong>{item(entry)}</strong></TableCell>
 
@@ -336,11 +340,12 @@ export function ApprovalsPage() {
 
           })}
 
-          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={7} className="text-center">No matching replacement records.</TableCell></TableRow>}
+          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={8} className="text-center">No matching replacement records.</TableCell></TableRow>}
 
         </TableBody>
 
       </OperatorTable></div>
+)}</AdminTablePagination>
 
     </OperatorPanel>
 

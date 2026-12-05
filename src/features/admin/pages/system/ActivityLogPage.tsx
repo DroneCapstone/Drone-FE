@@ -1,3 +1,5 @@
+import { OPERATOR_PAGE_SIZE } from '../../../operator/components/OperatorPagination';
+import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
 import { adminDisplayText, adminErrorText } from '../../utils/adminDisplayText';
@@ -14,11 +16,8 @@ import { LogsPagination } from '../../components/LogsPagination';
 import { AdminToolbar } from '../../components/AdminToolbar';
 import { adminLogsApi, type ActivityLogFilters, type ActivityLogItem } from '../../api/adminLogsApi';
 
-const PAGE_SIZE = 20;
-const formatDate = (date: string) => {
-  const parsed = new Date(date);
-  return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleString('en-GB');
-};
+const PAGE_SIZE = OPERATOR_PAGE_SIZE;
+const formatDate = formatAdminDateTime;
 const blankFilters = (): ActivityLogFilters => ({ user_id: '', action: '', role: '', resource_type: '', status: undefined });
 
 export function ActivityLogPage() {
@@ -36,7 +35,11 @@ export function ActivityLogPage() {
     setLoading(true);
     setError('');
     void adminLogsApi.activity({ ...filters, page, page_size: PAGE_SIZE })
-      .then(response => { if (live) { setItems(response.items); setTotal(response.total); } })
+      .then(response => { if (live) {
+        const lastPage = Math.max(1, Math.ceil(response.total / PAGE_SIZE));
+        if (page > lastPage) { setPage(lastPage); return; }
+        setItems(response.items); setTotal(response.total);
+      } })
       .catch((cause: unknown) => {
         if (live) { setItems([]); setTotal(0); setError(adminErrorText(cause, 'Unable to load activity logs. Please try again.')); }
       })

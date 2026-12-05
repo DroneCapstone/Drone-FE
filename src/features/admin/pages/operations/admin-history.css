@@ -1,7 +1,6 @@
 .admin-workspace .admin-history {min-width:0;display:flex;flex-direction:column;gap:14px;color:var(--text);font-size:13px}
 .admin-workspace .admin-history .subtabs{align-self:flex-start;margin:0;max-width:100%;overflow:auto}
 .admin-workspace .admin-history .ah-table-panel{min-width:0;margin:0}
-.admin-workspace .admin-history .ah-table-panel .operator-pagination{padding:12px 18px;border-top:1px solid var(--border)}
 .admin-workspace .admin-history .ah-table-panel table{min-width:650px}
 .admin-workspace .admin-history .ah-empty,.ah-evidence-dialog .ah-empty{padding:28px;text-align:center;color:var(--muted)}
 .admin-workspace .admin-history .ah-message{margin:0;padding:12px 16px;color:var(--muted);border:1px solid var(--border);background:var(--surface);border-radius:6px;font-size:13px}

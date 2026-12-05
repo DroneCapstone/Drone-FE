@@ -1,3 +1,4 @@
+import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
@@ -121,8 +122,9 @@ export function DronesPage() {
         <AdminSelect value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All status</option><option value="AVAILABLE">Available</option><option value="MAINTENANCE">Maintenance</option><option value="IN_FLIGHT">In flight</option><option value="RETIRED">Retired</option></AdminSelect>
         <AdminSelect value={active} onChange={(event) => setActive(event.target.value)}><option value="all">All admin states</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></AdminSelect>
       </>} meta={`${visible.length} of ${drones.length} drones`} />
-      <div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Drone</TableHead><TableHead>Model</TableHead><TableHead>Hub</TableHead><TableHead>Battery</TableHead><TableHead>Status</TableHead><TableHead>Admin state</TableHead><TableHead>Payload</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
-        {visible.map((d) => <TableRow key={d.id}>
+      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, status, active, hub])} showPagination={!loading && !error}>{(start, end) => (
+<div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Drone</TableHead><TableHead>Model</TableHead><TableHead>Hub</TableHead><TableHead>Battery</TableHead><TableHead>Status</TableHead><TableHead>Admin state</TableHead><TableHead>Payload</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
+        {visible.slice(start, end).map((d) => <TableRow key={d.id}>
           <TableCell><strong>{d.id}</strong><small>{d.name}</small></TableCell>
           <TableCell><strong>{d.model}</strong></TableCell>
           <TableCell>{hubName(d)}</TableCell>
@@ -134,6 +136,7 @@ export function DronesPage() {
         </TableRow>)}
         {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={8}>No drones found.</TableCell></TableRow>}
       </TableBody></OperatorTable></div>
+)}</AdminTablePagination>
     </OperatorPanel>
     <Dialog open={adding} onOpenChange={(open) => { if (!open && !addSaving) setAdding(false); }}>
       {adding && <DialogContent>
