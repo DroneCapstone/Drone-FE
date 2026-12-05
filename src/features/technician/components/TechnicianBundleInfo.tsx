@@ -4,7 +4,7 @@ export function BundleBadge({ bundle }: { bundle: BundleInfo }) {
   if (!bundle.isBundled) return null;
   const count = bundle.totalOrdersCount;
   return <span title={bundle.bundledOrderIds?.join(", ") || undefined} className="mt-1 inline-flex max-w-full rounded border border-orange-500/30 px-1.5 py-0.5 text-[11px] font-medium text-orange-500">
-    {count && count > 1 ? `Bundled (${count} orders)` : "Bundled"}
+    {count && count > 1 ? `Consolidated (${count} orders)` : "Consolidated"}
   </span>;
 }
 
