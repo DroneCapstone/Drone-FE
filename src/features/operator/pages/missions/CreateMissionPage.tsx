@@ -2,7 +2,7 @@ import { formatHubName } from '../../utils/displayEnglish';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { WeatherSimulationTitle } from '../../components/WeatherSimulationTitle';
-import { getWeatherSimulationApi, updateWeatherSimulationApi, type WeatherSimulationUpdate } from '../../api/weatherSimulationApi';
+import { getWeatherSimulationApi, preparePlanningWeather, updateWeatherSimulationApi, type WeatherSimulationConfig, type WeatherSimulationUpdate } from '../../api/weatherSimulationApi';
 import { operatorQueryKeys } from '../../query/queryKeys';
 import { OperatorLoadingState } from '../../components/OperatorLoadingState';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -48,6 +48,12 @@ import { MissionReviewSummary } from './MissionReviewSummary';
 import './create-mission-compact.css';
 
 const STEPS = ['Order info', 'Drone, battery & route', 'Review & assign'] as const;
+
+// Only an in-app return from View AI details may retain the active weather
+// setting. This is intentionally not persisted to local/session storage: a
+// new planning visit or full page reload must start with live weather.
+let aiWeatherHandoff: { orderId: string; config: WeatherSimulationConfig } | undefined;
+type WeatherEntryResult = Awaited<ReturnType<typeof preparePlanningWeather>>;
 
 // Capture the Review data at the moment Assign is clicked. React Query is free
 // to update its cache during final checks, but the reviewed card must not blink
@@ -320,11 +326,78 @@ export function CreateMissionPage() {
     setConfirmedRouteKey('');
   }, [orderId]);
 
+  const [weatherEntry, setWeatherEntry] = useState<{ orderId: string; ready: boolean; error?: string }>({ orderId: '', ready: false });
+  const [weatherEntryRetry, setWeatherEntryRetry] = useState(0);
+  const weatherEntryRequest = useRef<{ orderId: string; attempt: number; promise: Promise<WeatherEntryResult> } | null>(null);
+  const weatherReady = weatherEntry.orderId === orderId && weatherEntry.ready;
+  const returningFromAi = searchParams.get('resume') === '1';
+  useEffect(() => {
+    if (!orderId) return;
+    let active = true;
+    let request = weatherEntryRequest.current;
+    if (!request || request.orderId !== orderId || request.attempt !== weatherEntryRetry) {
+      const previous = request?.promise;
+      const preserve = returningFromAi && aiWeatherHandoff?.orderId === orderId ? aiWeatherHandoff.config : undefined;
+      aiWeatherHandoff = undefined;
+      setWeatherEntry({ orderId, ready: false });
+      setWeatherUpdateError('');
+      const promise = (async () => {
+        // Serialize entry requests if the Order changes while a reset is pending.
+        if (previous) await previous.catch(() => undefined);
+        const configKey = [...operatorQueryKeys.missions(), 'weather', 'simulation'] as const;
+        const planningKey = [...operatorQueryKeys.missions(), 'planning'];
+        const bundleKey = [...operatorQueryKeys.missions(), 'bundle', 'candidates-post-analyze'];
+        await Promise.all([
+          queryClient.cancelQueries({ queryKey: configKey }),
+          queryClient.cancelQueries({ queryKey: planningKey }),
+          queryClient.cancelQueries({ queryKey: bundleKey }),
+        ]);
+        // GET first. Only send enabled:false when BE is actually simulated.
+        const result = await preparePlanningWeather(preserve);
+        if (!result.resumed) {
+          // Analyze uses refetchOnMount:false; invalidate alone is insufficient.
+          // The current planning query is disabled until initialization succeeds.
+          await Promise.all([
+            queryClient.resetQueries({ queryKey: planningKey }, { cancelRefetch: true, throwOnError: true }),
+            queryClient.resetQueries({ queryKey: bundleKey }, { cancelRefetch: true, throwOnError: true }),
+          ]);
+        }
+        queryClient.setQueryData(configKey, result.config);
+        return result;
+      })();
+      request = { orderId, attempt: weatherEntryRetry, promise };
+      weatherEntryRequest.current = request;
+    }
+    // Reuse the pending request during React StrictMode effect replay.
+    void request.promise.then(result => {
+      if (!active) return;
+      if (!result.resumed) {
+        setConfirmedRouteKey('');
+        setBundledOrderIds([]);
+        setBundleEnabled(false);
+        setSelectedRouteId('');
+        setExpandedRouteIds([]);
+        setAiRouteSuggestion(null);
+        setSelectionJustifications(current => ({ ...current, route: undefined }));
+        setStoredReview(null);
+        clearStoredMissionReview(orderId);
+        setResourceExplanationForOrder(null);
+        setResourceExplanationOpen(false);
+        // A saved Review may have used simulated weather. Reconfirm fresh routes.
+        setStep(current => current === 4 ? 3 : current);
+      }
+      setWeatherEntry({ orderId, ready: true });
+    }).catch(reason => {
+      if (active) setWeatherEntry({ orderId, ready: false, error: reason instanceof Error ? reason.message : 'Unable to initialize live weather.' });
+    });
+    return () => { active = false; };
+  }, [orderId, weatherEntryRetry, returningFromAi, queryClient]);
+
   const weatherConfigKey = [...operatorQueryKeys.missions(), 'weather', 'simulation'] as const;
   const weatherConfig = useQuery({
     queryKey: weatherConfigKey,
     queryFn: getWeatherSimulationApi,
-    enabled: step >= 3,
+    enabled: weatherReady && step >= 3,
     staleTime: 0,
     retry: false,
   });
@@ -369,11 +442,11 @@ export function CreateMissionPage() {
     isFetching: isPlanningAnalysisFetching,
     refetch: refetchPlanningAnalysis,
   } = useMissionPlanningAnalysisQuery(
-    step >= 3 && order?.id && selectedDroneId && selectedBatteryId
+    weatherReady && step >= 3 && order?.id && selectedDroneId && selectedBatteryId
       ? { orderId: order.id, droneId: selectedDroneId, batteryId: selectedBatteryId }
       : null,
   );
-  const planningAnalysis = weatherUpdating ? undefined : (isAssigning && assignReviewSnapshotRef.current?.planningAnalysis) || queriedPlanningAnalysis ||
+  const planningAnalysis = !weatherReady || weatherUpdating ? undefined : (isAssigning && assignReviewSnapshotRef.current?.planningAnalysis) || queriedPlanningAnalysis ||
     (step === 4 && sameOrderReview?.droneId === selectedDroneId &&
       sameOrderReview?.batteryId === selectedBatteryId ? sameOrderReview.planningAnalysis : undefined);
   // Ask BE about consolidation only after the Operator explicitly confirms the analyzed route.
@@ -404,7 +477,7 @@ export function CreateMissionPage() {
   useEffect(() => {
     if (stateOrderId !== orderId || !order || order.id !== orderId ||
       !planningOriginHubId || !order.destinationHubId || !canCreateMissionForOrder(order) ||
-      step !== 3 || isAssigning || selectedDroneId || selectedBatteryId || manualSelectionRef.current ||
+      !weatherReady || weatherUpdating || step !== 3 || isAssigning || selectedDroneId || selectedBatteryId || manualSelectionRef.current ||
       autoPreviewRequestedForOrderRef.current === orderId) return;
 
     autoPreviewRequestedForOrderRef.current = orderId;
@@ -440,7 +513,7 @@ export function CreateMissionPage() {
         setStep(2);
       });
   }, [stateOrderId, orderId, order, step, isAssigning, selectedDroneId, selectedBatteryId,
-    planningOriginHubId, resourceRecommendationMutation.mutateAsync]);
+    planningOriginHubId, resourceRecommendationMutation.mutateAsync, weatherReady, weatherUpdating]);
 
   // Validate the recommended pair in parallel with Analyze. Do not block
   // displaying the recommended Drone/Battery on this secondary request.
@@ -543,7 +616,7 @@ export function CreateMissionPage() {
   // Save the actual BE response used to build Review. When the page unmounts,
   // React state disappears, but this display snapshot stays in sessionStorage.
   useEffect(() => {
-    if (step !== 4 || bundledOrderIds.length || stateOrderId !== orderId || !orderId || isAssigning ||
+    if (!weatherReady || weatherUpdating || step !== 4 || bundledOrderIds.length || stateOrderId !== orderId || !orderId || isAssigning ||
       !queriedOrder || !queriedEligibleDronesData || !queriedEligibleBatteries ||
       !queriedPlanningAnalysis || !selectedDroneId || !selectedBatteryId || !selectedRouteId ||
       !queriedEligibleDronesData.drones.some((drone) => drone.id === selectedDroneId) ||
@@ -558,7 +631,7 @@ export function CreateMissionPage() {
     saveStoredMissionReview(snapshot);
     setStoredReview(snapshot);
   }, [step, stateOrderId, orderId, isAssigning, selectedDroneId, selectedBatteryId,
-    selectedRouteId, queriedOrder, queriedEligibleDronesData, queriedEligibleBatteries, queriedPlanningAnalysis, bundledOrderIds.length]);
+    selectedRouteId, queriedOrder, queriedEligibleDronesData, queriedEligibleBatteries, queriedPlanningAnalysis, bundledOrderIds.length, weatherReady, weatherUpdating]);
 
   // AI recommends; the Operator remains free to select and review any proposed route.
   // Default to AI Recommended for convenience, not as an assignment/approval decision.
@@ -660,6 +733,23 @@ export function CreateMissionPage() {
             Flight Missions cannot be created as standalone records. Open an Order when its planning window is ready, then choose <strong>Create mission</strong>.
             <ActionButton onClick={() => navigate('/operator/orders/ready')}>View ready orders</ActionButton>
           </div>
+        </OperatorPanel>
+      </MissionPageShell>
+    );
+  }
+
+  if (!weatherReady) {
+    const entryError = weatherEntry.orderId === orderId ? weatherEntry.error : undefined;
+    return (
+      <MissionPageShell active="/operator/missions/all">
+        <OperatorPanel title="Flight plan">
+          {entryError ? (
+            <div className="operator-empty-state mission-create-gate" role="alert">
+              <strong>Unable to initialize weather.</strong>
+              <span>{entryError}</span>
+              <ActionButton variant="secondary" onClick={() => setWeatherEntryRetry(attempt => attempt + 1)}>Retry</ActionButton>
+            </div>
+          ) : <OperatorLoadingState label="Initializing weather…" />}
         </OperatorPanel>
       </MissionPageShell>
     );
@@ -967,6 +1057,7 @@ export function CreateMissionPage() {
   const handleViewAiDetails = (routeId: string) => {
     if (weatherUpdateLock.current || weatherUpdating || planningAnalysisError) return;
     persistDraft(3, selectedRouteId);
+    aiWeatherHandoff = weatherConfig.data ? { orderId: order.id, config: weatherConfig.data } : undefined;
     navigate(`/operator/ai/mission-analysis?${new URLSearchParams({ orderId: order.id, droneId: selectedDroneId, batteryId: selectedBatteryId, routeId, returnTo: 'mission-create' }).toString()}`);
   };
 
@@ -975,7 +1066,7 @@ export function CreateMissionPage() {
   // This setting is global to the simulator. Do not retain a confirmed route
   // or bundle from the previous weather source, even if route IDs are unchanged.
   const handleWeatherUpdate = async (payload: WeatherSimulationUpdate) => {
-    if (weatherUpdateLock.current || assignLockRef.current || isAssigning || resourceEditorOpen || resourceRecommendationMutation.isPending || !weatherConfig.data) return;
+    if (!weatherReady || weatherUpdateLock.current || assignLockRef.current || isAssigning || resourceEditorOpen || resourceRecommendationMutation.isPending || !weatherConfig.data) return;
     weatherUpdateLock.current = true;
     setWeatherUpdating(true);
     setWeatherUpdateError('');

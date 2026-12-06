@@ -57,3 +57,21 @@ export async function updateWeatherSimulationApi(payload: WeatherSimulationUpdat
   }
   return config;
 }
+
+/** Start new planning visits with authoritative live weather. A same-draft
+ * return from AI details can keep its explicitly chosen source, but only if
+ * BE still reports the identical configuration. Never infer mode from preset.
+ */
+export async function preparePlanningWeather(preserve?: WeatherSimulationConfig): Promise<{
+  config: WeatherSimulationConfig;
+  resumed: boolean;
+}> {
+  const current = await getWeatherSimulationApi();
+  const sameSettings = preserve && current.enabled === preserve.enabled &&
+    current.mode === preserve.mode && current.preset === preserve.preset &&
+    (Object.keys(current.simulated_weather) as Array<keyof WeatherSimulationConfig['simulated_weather']>)
+      .every(key => current.simulated_weather[key] === preserve.simulated_weather[key]);
+  if (sameSettings) return { config: current, resumed: true };
+  const config = current.enabled ? await updateWeatherSimulationApi({ enabled: false }) : current;
+  return { config, resumed: false };
+}
