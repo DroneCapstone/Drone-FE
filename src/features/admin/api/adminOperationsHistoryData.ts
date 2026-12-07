@@ -1,18 +1,18 @@
 import { adminOperationsApi, adminRequest } from './adminOperationsApi';
-import { canonical, record, text, number, validTime, rows, imageUrls, recordedLeg, limitedMap, readAdminHistory, mapMission, getMission, orderProofHistory, type HistoryEvent, type HistoryMission, type ReadWindow, type RecordData } from './adminHistoryApi';
+import { canonical, record, text, number, actualStartBatteryPct, validTime, rows, imageUrls, recordedLeg, limitedMap, readAdminHistory, mapMission, getMission, orderProofHistory, type HistoryEvent, type HistoryMission, type ReadWindow, type RecordData } from './adminHistoryApi';
 
-export interface BatteryUse { mission: string; drone: string; leg: string; sequence?: number; from: string; to: string; fromName: string; toName: string; battery: string; startPct?: number; at: string; departed: string; arrived: string; actor: string; actorName: string; action: string; }
+export interface BatteryUse { mission: string; drone: string; leg: string; sequence?: number; from: string; to: string; fromName: string; toName: string; battery: string; startPct?: number; actualStartPct?: number; at: string; departed: string; arrived: string; actor: string; actorName: string; action: string; }
 export function mapBatteryUse(value: unknown, drone = ''): BatteryUse | null {
     const outer = record(value), r = {...record(outer.details), ...record(outer.details_json), ...outer};
     const action = canonical(text(r, 'stage', 'action'));
     if (!['INSTALL','SWAP','BATTERY_INSTALLED_ON_DRONE','BATTERY_SWAPPED','BATTERY_SWAP','SWAP_BATTERY'].includes(action)) return null;
     const mission = text(r,'mission_id'), battery = text(r,'installed_battery_id','new_battery_id') || (action.includes('SWAP') ? '' : text(r,'battery_id'));
     if (!mission || !battery) return null;
-    return {mission, drone: text(r,'drone_id') || drone, leg: text(r,'leg_id','mission_leg_id'), sequence: number(r,'leg_sequence_no','sequence_no'), from: text(r,'from_hub_id','hub_id'), to: text(r,'to_hub_id'), fromName: text(r,'from_hub_name','hub_name'), toName: text(r,'to_hub_name'), battery, startPct: number(r,'battery_pct_begin','battery_pct_after','installed_battery_pct'), at: validTime(text(r,'recorded_at','timestamp','leg_started_at')), departed: validTime(text(r,'leg_started_at','departed_at')), arrived: validTime(text(r,'leg_completed_at','arrived_at')), actor: text(r,'technician_id','user_id'), actorName: text(r,'technician_name'), action: action.includes('SWAP')?(!text(r,'removed_battery_id')||text(r,'removed_battery_id')===battery?'Battery used':'Battery swap'):'Battery installed'};
+    return {mission, drone: text(r,'drone_id') || drone, leg: text(r,'leg_id','mission_leg_id'), sequence: number(r,'leg_sequence_no','sequence_no'), from: text(r,'from_hub_id','hub_id'), to: text(r,'to_hub_id'), fromName: text(r,'from_hub_name','hub_name'), toName: text(r,'to_hub_name'), battery, startPct: number(r,'battery_pct_begin','battery_pct_after','installed_battery_pct'), actualStartPct: actualStartBatteryPct(r), at: validTime(text(r,'recorded_at','timestamp','leg_started_at')), departed: validTime(text(r,'leg_started_at','departed_at')), arrived: validTime(text(r,'leg_completed_at','arrived_at')), actor: text(r,'technician_id','user_id'), actorName: text(r,'technician_name'), action: action.includes('SWAP')?(!text(r,'removed_battery_id')||text(r,'removed_battery_id')===battery?'Battery used':'Battery swap'):'Battery installed'};
 }
 export function uniqueUses(items: BatteryUse[]): BatteryUse[] {
     const map = new Map<string,BatteryUse>();
-    for (const e of items) { const key = JSON.stringify([e.mission,e.drone,e.leg||e.sequence||'',e.battery,e.at,e.action]); const prev = map.get(key); map.set(key, prev ? {...prev, actor:prev.actor||e.actor, actorName:prev.actorName||e.actorName, from:prev.from||e.from,to:prev.to||e.to, startPct:prev.startPct??e.startPct} : e); }
+    for (const e of items) { const key = JSON.stringify([e.mission,e.drone,e.leg||e.sequence||'',e.battery,e.at,e.action]); const prev = map.get(key); map.set(key, prev ? {...prev, actor:prev.actor||e.actor, actorName:prev.actorName||e.actorName, from:prev.from||e.from,to:prev.to||e.to, startPct:prev.startPct??e.startPct, actualStartPct:prev.actualStartPct??e.actualStartPct} : e); }
     return [...map.values()].sort((a,b)=>(a.sequence??Infinity)-(b.sequence??Infinity)||(Date.parse(a.at)||0)-(Date.parse(b.at)||0));
 }
 export async function droneUses(drone: string): Promise<ReadWindow<BatteryUse>> {return fleetUses(drone);}
@@ -30,8 +30,18 @@ export function groupUses(items: BatteryUse[]) {
 }
 export type BatteryGroup=ReturnType<typeof groupUses>[number];
 export function missionLegUses(m:HistoryMission, uses:BatteryUse[]): BatteryUse[]{
-    const actual=uniqueUses(uses.filter(e=>e.mission===m.id).map(e=>{const l=m.legs.find(l=>e.leg&&l.id===e.leg)||m.legs.find(l=>e.sequence!==undefined&&l.sequence===e.sequence);return l?{...e,leg:e.leg||l.id,sequence:e.sequence??l.sequence,from:e.from||l.from,to:e.to||l.to,departed:e.departed||l.departed,arrived:e.arrived||l.arrived,startPct:e.startPct??l.startPct}:e;}));
-    const missing=m.legs.filter(recordedLeg).filter(l=>!actual.some(e=>e.leg===l.id||(e.sequence!==undefined&&e.sequence===l.sequence)||(!e.leg&&e.from===l.from&&e.to===l.to))).map(l=>({mission:m.id,drone:m.drone,leg:l.id,sequence:l.sequence,from:l.from,to:l.to,fromName:'',toName:'',battery:l.battery,startPct:l.startPct,at:'',departed:l.departed,arrived:l.arrived,actor:'',actorName:'',action:''}));
+    const actual=uniqueUses(uses.filter(e=>e.mission===m.id&&(!m.drone||!e.drone||e.drone===m.drone)).map(e=>{
+        const exact=m.legs.find(l=>e.leg&&l.id===e.leg);
+        const l=exact||m.legs.find(l=>e.sequence!==undefined&&l.sequence===e.sequence);
+        // Do not transfer a takeoff percentage between different leg IDs or batteries.
+        // Sequence matching may enrich presentation but is not proof of a matching snapshot.
+        const sameBattery=Boolean(l?.battery&&l.battery===e.battery);
+        const actualStartPct=exact&&sameBattery
+            ? exact.actualStartPct??e.actualStartPct
+            : !m.legs.length&&e.leg&&e.battery ? e.actualStartPct : undefined;
+        return l?{...e,leg:e.leg||l.id,sequence:e.sequence??l.sequence,from:e.from||l.from,to:e.to||l.to,departed:e.departed||l.departed,arrived:e.arrived||l.arrived,startPct:e.startPct??l.startPct,actualStartPct}:{...e,actualStartPct};
+    }));
+    const missing=m.legs.filter(recordedLeg).filter(l=>!actual.some(e=>e.leg===l.id||(e.sequence!==undefined&&e.sequence===l.sequence)||(!e.leg&&e.from===l.from&&e.to===l.to))).map(l=>({mission:m.id,drone:m.drone,leg:l.id,sequence:l.sequence,from:l.from,to:l.to,fromName:'',toName:'',battery:l.battery,startPct:l.startPct,actualStartPct:l.actualStartPct,at:'',departed:l.departed,arrived:l.arrived,actor:'',actorName:'',action:''}));
     return uniqueUses([...actual,...missing]);
 }
 const stageLabels:Record<string,string>={PACKAGE_RECEIVED_AT_ORIGIN_HUB:'Package received',PACKAGE_LOADED_TO_DRONE:'Package loaded',PACKAGE_UNLOADED_FROM_DRONE:'Package unloaded',CUSTOMER_PICKUP_CONFIRMED:'Handed over',DRONE_CHECKIN_RELAY:'Check-in',DRONE_CHECKOUT_RELAY:'Check-out',BUNDLE_ORDERS:'Order bundling',ORDER_BUNDLING:'Order bundling',ORDERS_BUNDLED:'Order bundling'};

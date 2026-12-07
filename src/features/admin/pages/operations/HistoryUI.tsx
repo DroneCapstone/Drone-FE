@@ -1,4 +1,3 @@
-import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, History, Image, ImageOff, RefreshCw, X } from 'lucide-react';
@@ -17,7 +16,7 @@ import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { adminErrorText } from '../../utils/adminDisplayText';
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { adminOperationsApi } from '../../api/adminOperationsApi';
-import { canonical, type HistoryEvent } from '../../api/adminHistoryApi';
+import { canonical, validTime, type HistoryEvent } from '../../api/adminHistoryApi';
 import './admin-history.css';
 export const BASE = '/admin/operations';
 export const paths = { missions: `${BASE}/missions`, swaps: `${BASE}/missions/swaps`, packages: `${BASE}/packages`, maintenance: `${BASE}/maintenance`, alerts: `${BASE}/maintenance/alerts` };
@@ -54,7 +53,7 @@ export function LoadState({ loading, error, reload, label = 'Loading records…'
     reload: () => void;
     label?: string;
 }) { return loading ? <OperatorLoadingState label={label}/> : error ? <div className="ah-message" role="alert">{error} <button type="button" className="text-button" onClick={reload}>Retry</button></div> : null; }
-export const dateText = formatAdminDateTime;
+export function dateText(s?: string) { const parsed = validTime(s ?? ''); return parsed ? new Date(parsed).toLocaleString('en-GB') : '—'; }
 export function pct(n?: number) { return n !== undefined && n >= 0 && n <= 100 ? `${n}%` : '—'; }
 export function Badge({ value }: {
     value: string;
@@ -79,13 +78,14 @@ export function ScopeFilters({ filters }: {
     filters: Filters;
 }) { const { p, set, clear } = filters; const values = ['drone', 'hub', 'battery', 'mission'].filter(k => p.get(k)); return values.length ? <div className="ah-scope">{values.map(k => <span key={k} className="ah-filter-chip">{k[0].toUpperCase() + k.slice(1)}: {p.get(k)}<button aria-label={`Remove ${k} filter`} onClick={() => set(k, '')}><X size={13}/></button></span>)}<button className="text-button" onClick={clear}>Clear filters</button></div> : null; }
 export function useTableFilters() { const [search, setSearch] = useState(''), [status, setStatus] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''); return { search, setSearch, status, setStatus, from, to, setDates: (a: string, b: string) => { setFrom(a); setTo(b); }, match: (values: string[], at?: string, state?: string) => { const d = at && Number.isFinite(Date.parse(at)) ? calendarDateKey(new Date(at)) : ''; return values.join(' ').toLowerCase().includes(search.trim().toLowerCase()) && (!status || state === status) && (!from || Boolean(d && d >= from)) && (!to || Boolean(d && d <= to)); } }; }
-export function HistoryToolbar({ f, statuses = [], count, placeholder = 'Search records…', extra }: {
+export function HistoryToolbar({ f, statuses = [], statusLabel = 'Status', count, placeholder = 'Search records…', extra }: {
     f: ReturnType<typeof useTableFilters>;
     statuses?: string[];
+    statusLabel?: string;
     count: number;
     placeholder?: string;
     extra?: ReactNode;
-}) { return <AdminToolbar searchValue={f.search} onSearchChange={f.setSearch} placeholder={placeholder} meta={`${count} records`} filters={<>{statuses.length > 0 && <AdminSelect aria-label="Status" value={f.status} onChange={e => f.setStatus(e.target.value)}><option value="">All statuses</option>{statuses.map(s => <option key={s} value={s}>{s}</option>)}</AdminSelect>}{extra}<AdminDateRangePicker from={f.from} to={f.to} onChange={f.setDates} label="Date range"/>{(f.from || f.to) && <button className="text-button" onClick={() => f.setDates('', '')}>Clear dates</button>}</>}/>; }
+}) { return <AdminToolbar searchValue={f.search} onSearchChange={f.setSearch} placeholder={placeholder} meta={`${count} records`} filters={<>{statuses.length > 0 && <AdminSelect aria-label={statusLabel} value={f.status} onChange={e => f.setStatus(e.target.value)}><option value="">{`All ${statusLabel.toLowerCase().replace(/status$/, 'statuses')}`}</option>{statuses.map(s => <option key={s} value={s}>{s}</option>)}</AdminSelect>}{extra}<AdminDateRangePicker from={f.from} to={f.to} onChange={f.setDates} label="Date range"/>{(f.from || f.to) && <button className="text-button" onClick={() => f.setDates('', '')}>Clear dates</button>}</>}/>; }
 export function HistoryTable<T>({ headers, items, render, toolbar, empty = 'No records found.', className = '', filterKey = '' }: {
     headers: string[];
     items: T[];
@@ -94,7 +94,7 @@ export function HistoryTable<T>({ headers, items, render, toolbar, empty = 'No r
     empty?: string;
     className?: string;
     filterKey?: string;
-}) { const [page, setPage] = useState(1); useEffect(() => setPage(1), [filterKey]); const lastPage = Math.max(1, Math.ceil(items.length / OPERATOR_PAGE_SIZE)); const current = Math.min(page, lastPage); useEffect(() => setPage(value => Math.min(value, lastPage)), [lastPage]); return <OperatorPanel className="flush-panel ah-table-panel">{toolbar}<div className="table-wrap"><OperatorTable className={`admin-pinned-actions ${className}`}><TableHeader><TableRow>{headers.map(h => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader><TableBody>{items.slice((current - 1) * OPERATOR_PAGE_SIZE, current * OPERATOR_PAGE_SIZE).map((r, i) => render(r, (current - 1) * OPERATOR_PAGE_SIZE + i))}{!items.length && <TableRow><TableCell colSpan={headers.length} className="ah-empty">{empty}</TableCell></TableRow>}</TableBody></OperatorTable></div><OperatorPagination currentPage={current} totalItems={items.length} onPageChange={setPage} itemLabel="records"/></OperatorPanel>; }
+}) { const [page, setPage] = useState(1); useEffect(() => setPage(1), [filterKey]); const current = Math.min(page, Math.max(1, Math.ceil(items.length / OPERATOR_PAGE_SIZE))); return <OperatorPanel className="flush-panel ah-table-panel">{toolbar}<div className="table-wrap"><OperatorTable className={`admin-pinned-actions ${className}`}><TableHeader><TableRow>{headers.map(h => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader><TableBody>{items.slice((current - 1) * OPERATOR_PAGE_SIZE, current * OPERATOR_PAGE_SIZE).map((r, i) => render(r, (current - 1) * OPERATOR_PAGE_SIZE + i))}{!items.length && <TableRow><TableCell colSpan={headers.length} className="ah-empty">{empty}</TableCell></TableRow>}</TableBody></OperatorTable></div><OperatorPagination currentPage={current} totalItems={items.length} onPageChange={setPage} itemLabel="records"/></OperatorPanel>; }
 export function Facts({ values }: {
     values: [
         string,
