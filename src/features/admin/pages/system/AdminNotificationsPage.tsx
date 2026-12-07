@@ -199,6 +199,7 @@ export function AdminNotificationsPage() {
     </div>
   {detailItem && <NotificationDetailDialog
     key={detailItem.id}
+    hideDroneBattery
     load={() => adminOperationsApi.notificationDetail(detailItem.id)}
     onOpenRelated={notificationTarget(detailItem) ? () => { const to = notificationTarget(detailItem)?.to; setDetailItem(null); if (to) navigate(to); } : undefined}
     onClose={() => setDetailItem(null)}
