@@ -145,7 +145,7 @@ export function AdminNotificationsPage() {
         {(['all', 'unread', 'read'] as const).map(value => <button key={value} type="button" disabled={saving} aria-pressed={filter === value} onClick={() => changeFilter(value)} className="notification-tab">{value === 'all' ? 'All' : value === 'unread' ? 'Unread' : 'Read'}</button>)}
       </div>
       <AdminSelect aria-label="Notification type" value={type} disabled={saving} onChange={event => { setType(event.target.value as NotificationType | ''); setPage(1); setExpanded([]); setActionError(''); setNotice(''); }} className="notification-type-filter">
-        <option value="">All types</option>{types.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+        <option value="">All notification types</option>{types.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
       </AdminSelect>
     </div>
     {actionError && <p role="alert" className="mb-3 text-sm text-red-500">{actionError}</p>}

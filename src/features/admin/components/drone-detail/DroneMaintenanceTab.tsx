@@ -1,4 +1,3 @@
-import { AdminTablePagination } from '../AdminTablePagination';
 import { ClipboardList, CalendarClock, CircleCheckBig } from 'lucide-react';
 import { AdminSummaryCard } from '../AdminSummaryCard';
 import type { AdminDrone } from '../../types';
@@ -30,21 +29,19 @@ export function DroneMaintenanceTab({ drone, orders, onOpenOrder }: {
         <div className="dd-rows">
           <DetailRow label="Last maintenance">{formatDroneDate(drone.lastMaintenanceAt)}</DetailRow>
           <DetailRow label="Next maintenance">{formatDroneDate(drone.nextMaintenanceAt)}</DetailRow>
-          <DetailRow label="Status"><DetailBadge tone={due.tone}>{due.label}</DetailBadge></DetailRow>
+          <DetailRow label="Schedule status"><DetailBadge tone={due.tone}>{due.label}</DetailBadge></DetailRow>
           <DetailRow label="Open work orders">{open}</DetailRow>
         </div>
         {note && <div className="dd-warning-note">{note}</div>}
       </DetailCard>
       <DetailCard title="Recent technician records">
-        <AdminTablePagination totalItems={orders.length} filterKey={drone.id}>{(start, end) => (
-<div className="dd-table-scroll"><table className="dd-table dd-maintenance-table"><thead><tr>
-          <th>Work order</th><th>Issue</th><th>Status</th><th>Action</th>
-        </tr></thead><tbody>{orders.slice(start, end).map((r) => <tr key={r.id}>
+        <div className="dd-table-scroll"><table className="dd-table dd-maintenance-table"><thead><tr>
+          <th>Work order</th><th>Issue</th><th>Work order status</th><th>Action</th>
+        </tr></thead><tbody>{orders.map((r) => <tr key={r.id}>
           <td><strong>{r.id}</strong></td><td>{r.issue}</td>
           <td><DetailBadge tone={r.status === 'COMPLETED' ? 'green' : 'blue'}>{r.status === 'COMPLETED' ? 'COMPLETED' : 'IN PROGRESS'}</DetailBadge></td>
           <td><button type="button" className="dd-action-link" onClick={() => onOpenOrder(r)}>View</button></td>
         </tr>)}{!orders.length && <tr><td colSpan={4} className="dd-empty">No demo maintenance records.</td></tr>}</tbody></table></div>
-)}</AdminTablePagination>
       </DetailCard>
     </div>
   </div>;
