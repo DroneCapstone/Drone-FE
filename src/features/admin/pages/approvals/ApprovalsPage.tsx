@@ -1,5 +1,3 @@
-import { AdminTablePagination } from '../../components/AdminTablePagination';
-import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { AdminSummaryCard as ReplacementMetric } from "../../components/AdminSummaryCard";
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { useAdminConfirm } from '../../components/AdminConfirmDialog';
@@ -9,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { ClipboardList, PackageCheck, Truck, CircleCheckBig, Ban } from 'lucide-react';
+import { ClipboardList, PackageCheck, CircleCheckBig, Ban } from 'lucide-react';
 
 import { ActionButton } from '../../../../components/ui/ActionButton';
 
@@ -33,14 +31,14 @@ import {
 import { adminUsersApi } from '../../api/adminUsersApi';
 // Legacy getReplacementRequests(), getAdminSupplyRecords() and localStorage demo stock
 // are intentionally not imported. Replacement Records reads/writes Backend only.
-type AdminEffectiveStatus = 'AWAITING_SUPPLY' | 'SUPPLIED' | 'RECEIVED' | 'REJECTED';
+type AdminEffectiveStatus = 'AWAITING_SUPPLY' | 'SUPPLIED' | 'REJECTED';
 type ReplacementRequest = {
   id: string; type: 'PART' | 'BATTERY'; hubId: string; droneId?: string;
   batteryId?: string; partId?: string; approvedPartId?: string; quantity: number;
   reason: string; technician: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'FULFILLED';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
   createdAt: string; reviewedAt?: string; reviewedBy?: string;
-  adminNote?: string; fulfilledAt?: string;
+  adminNote?: string;
 };
 
 // Map Backend data to the original Replacement Records view model; do not persist prototype stock.
@@ -51,24 +49,24 @@ function viewRequest(item: ReplacementRequestApi): ReplacementRequest {
     batteryId: item.type === 'BATTERY' ? item.damaged_item_id ?? undefined : undefined,
     partId: item.type === 'PART' && item.part_category_id != null ? `PART-${item.part_category_id}` : undefined,
     quantity: item.quantity, reason: item.reason, technician: item.requested_by,
-    status: current === 'REJECTED' ? 'REJECTED' : current === 'RECEIVED' || current === 'FULFILLED' ? 'FULFILLED' : current === 'SUPPLIED' || current === 'APPROVED' ? 'APPROVED' : 'PENDING',
+    // Legacy completed statuses share the same terminal supply state in the UI.
+    status: current === 'REJECTED' ? 'REJECTED' : ['SUPPLIED', 'APPROVED', 'RECEIVED', 'FULFILLED'].includes(current) ? 'APPROVED' : 'PENDING',
     createdAt: item.created_at, reviewedAt: item.reviewed_at ?? undefined,
-    adminNote: item.rejection_reason ?? undefined, fulfilledAt: undefined, // ReplacementRequestOut has no received_at; do not invent it.
+    adminNote: item.rejection_reason ?? undefined,
     approvedPartId: item.supplied_item_id ?? undefined,
   };
 }
 function effectiveStatus(item: ReplacementRequest): AdminEffectiveStatus {
   if (item.status === 'REJECTED') return 'REJECTED';
-  if (item.status === 'FULFILLED') return 'RECEIVED';
   if (item.status === 'APPROVED') return 'SUPPLIED';
   return 'AWAITING_SUPPLY';
 }
 
-// Three supply stages plus Rejected as a terminal exception before supply.
+// Admin confirms supply in one step. No Technician receipt stage.
 
 const labels: Record<AdminEffectiveStatus, string> = {
 
-  AWAITING_SUPPLY: 'Awaiting supply', SUPPLIED: 'Supplied', RECEIVED: 'Received',
+  AWAITING_SUPPLY: 'Awaiting supply', SUPPLIED: 'Supplied',
 
   REJECTED: 'Rejected',
 
@@ -84,8 +82,6 @@ const statusTextColors: Record<AdminEffectiveStatus, string> = {
 
   SUPPLIED: 'text-blue-500',
 
-  RECEIVED: 'text-emerald-500',
-
   REJECTED: 'text-red-500',
 
 };
@@ -100,7 +96,7 @@ function ReplacementStatusText({ status }: { status: AdminEffectiveStatus }) {
 
 }
 
-const time = formatAdminDateTime;
+const time = (date?: string) => date ? new Date(date).toLocaleString('en-GB') : '—';
 
 const adminDialogFont = '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
@@ -268,13 +264,11 @@ export function ApprovalsPage() {
 
   return <AdminPageShell title="Replacement Records" description="Review reported replacement needs and confirm supply in one step.">
 
-    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
 
       <ReplacementMetric label="Awaiting supply" value={count('AWAITING_SUPPLY')} note="Admin confirmation needed" icon={PackageCheck} />
 
-      <ReplacementMetric label="Supplied" value={count('SUPPLIED')} note="Awaiting Technician receipt" icon={Truck} />
-
-      <ReplacementMetric label="Received" value={count('RECEIVED')} note="Technician confirmed receipt" icon={CircleCheckBig} />
+      <ReplacementMetric label="Supplied" value={count('SUPPLIED')} note="Supply confirmed by Admin" icon={CircleCheckBig} />
       <ReplacementMetric label="Rejected" value={count('REJECTED')} note="Closed without supply" icon={Ban} />
 
     </div>
@@ -312,21 +306,19 @@ export function ApprovalsPage() {
 
       />
 
-      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, type, filter])} showPagination={!loading && !error}>{(start, end) => (
-<div className="table-wrap"><OperatorTable className="admin-pinned-actions">
+      <div className="table-wrap"><OperatorTable className="admin-pinned-actions">
 
-        <TableHeader><TableRow><TableHead>Request</TableHead><TableHead>Time</TableHead><TableHead>Damaged item</TableHead><TableHead>Receiving Hub</TableHead><TableHead>Technician</TableHead><TableHead>Qty</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Request</TableHead><TableHead>Damaged item</TableHead><TableHead>Receiving Hub</TableHead><TableHead>Technician</TableHead><TableHead>Qty</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
 
         <TableBody>
 
-          {visible.slice(start, end).map((entry) => {
+          {visible.map((entry) => {
 
             const entryStatus = effectiveStatus(entry);
 
             return <TableRow key={entry.id}>
 
-              <TableCell><strong>{entry.id}</strong></TableCell>
-              <TableCell className="whitespace-nowrap">{time(entry.createdAt)}</TableCell>
+              <TableCell><strong>{entry.id}</strong><small>{time(entry.createdAt)}</small></TableCell>
 
               <TableCell><strong>{item(entry)}</strong></TableCell>
 
@@ -340,12 +332,11 @@ export function ApprovalsPage() {
 
           })}
 
-          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={8} className="text-center">No matching replacement records.</TableCell></TableRow>}
+          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={7} className="text-center">No matching replacement records.</TableCell></TableRow>}
 
         </TableBody>
 
       </OperatorTable></div>
-)}</AdminTablePagination>
 
     </OperatorPanel>
 
@@ -535,7 +526,7 @@ export function ApprovalsPage() {
 
               </div>}
 
-              {(status === 'SUPPLIED' || status === 'RECEIVED') && <div className="mt-5 border-t border-[var(--admin-border)] pt-4">
+              {status === 'SUPPLIED' && <div className="mt-5 border-t border-[var(--admin-border)] pt-4">
 
                 <div className="mb-2 text-sm font-semibold">Supply information</div>
 
@@ -544,10 +535,6 @@ export function ApprovalsPage() {
                   <ReadOnlyFact label="Supplied item" value={suppliedId} />
 
                   <ReadOnlyFact label="Supplied at" value={time(supply?.suppliedAt ?? request.reviewedAt)} />
-
-                  <ReadOnlyFact label="Receipt" value={status === 'RECEIVED' ? 'Confirmed by Technician' : 'Waiting for Technician'} />
-
-                  {status === 'RECEIVED' && <ReadOnlyFact label="Received at" value={time(request.fulfilledAt)} />}
 
                 </dl>
 
