@@ -21,7 +21,7 @@ export function notificationTarget(item: NotificationApi): NotificationTarget | 
     const id = Number(raw);
     return Number.isSafeInteger(id) && id > 0
       ? { to: `/admin/replacement/requests?request=${id}`, label: 'View request' }
-      : { to: '/admin/replacement/requests', label: 'View replacement records' };
+      : { to: '/admin/replacement/requests', label: 'View supply requests' };
   }
   if (/low[\s_-]+stock|stock[\s_-]+(?:alert|threshold)|out[\s_-]+of[\s_-]+stock/i.test(full) && !/\bbatter(?:y|ies)\b/i.test(text)) {
     return { to: '/admin/replacement/spare-parts?stock=LOW', label: 'View stock' };

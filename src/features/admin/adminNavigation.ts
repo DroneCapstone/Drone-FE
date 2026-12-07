@@ -34,11 +34,11 @@ export const adminNavigation: AdminNavigationItem[] = [
   },
 
   {
-    label: "Replacement Supplies",
+    label: "Supply Management",
     path: "/admin/replacement/requests",
     icon: PackageCheck,
     children: [
-      { label: "Replacement Records", path: "/admin/replacement/requests" },
+      { label: "Supply Requests", path: "/admin/replacement/requests" },
       { label: "Spare Parts", path: "/admin/replacement/spare-parts" },
       { label: "New Batteries", path: "/admin/replacement/new-batteries" },
     ],
@@ -59,7 +59,7 @@ export const adminNavigation: AdminNavigationItem[] = [
     children: [
       { label: "Transactions", path: "/admin/payments/transactions" },
       { label: "Refunds", path: "/admin/payments/refunds" },
-      { label: "Financial Overview", path: "/admin/payments/financial" },
+      // { label: "Financial Overview", path: "/admin/payments/financial" },
     ],
   },
   { label: "Reports", path: "/admin/reports", icon: BarChart3 },

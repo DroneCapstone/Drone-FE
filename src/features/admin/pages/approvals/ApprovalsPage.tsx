@@ -133,6 +133,7 @@ export function ApprovalsPage() {
   const [query, setQuery] = useState('');
   const [type, setType] = useState(params.get('type') ?? 'ALL');
   const [filter, setFilter] = useState('ALL');
+  const [hubFilter, setHubFilter] = useState('');
   const [selectedItemId, setSelectedItemId] = useState('');
   const [rejectMode, setRejectMode] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
@@ -158,7 +159,7 @@ export function ApprovalsPage() {
       setTechnicianNames(new Map(uu.value.map(user => [user.id, user.full_name.trim()])));
     }
     const failures = [
-      rr.status === 'rejected' ? `Replacement requests: ${apiError(rr.reason)}` : null,
+      rr.status === 'rejected' ? `Supply requests: ${apiError(rr.reason)}` : null,
       cc.status === 'rejected' ? `Spare part catalog: ${apiError(cc.reason)}` : null,
       ss.status === 'rejected' ? `Hub stock: ${apiError(ss.reason)}` : null,
       hh.status === 'rejected' ? `Hubs: ${apiError(hh.reason)}` : null,
@@ -177,7 +178,7 @@ export function ApprovalsPage() {
     setDetailLoading(true);
     void adminOperationsApi.replacementRequest(Number(requestId))
       .then(detail => { if (current) { setRequestDetail(detail); setError(''); } })
-      .catch(cause => { if (current) setError(`Replacement detail: ${apiError(cause)}`); })
+      .catch(cause => { if (current) setError(`Supply request detail: ${apiError(cause)}`); })
       .finally(() => { if (current) setDetailLoading(false); });
     return () => { current = false; };
   }, [requestId]);
@@ -223,7 +224,12 @@ export function ApprovalsPage() {
     return entry.droneId || (models?.length ? `Compatible: ${models.join(', ')}` : 'Drone ID not recorded');
   };
   const hubName = (id: string) => hubs.find(h => String(h.id) === id)?.name ?? `Hub ${id}`;
-  const visible = requests.filter(entry => (type === 'ALL' || type === entry.type)
+  const hubOptions = Array.from(new Set([...hubs.map(h => String(h.id)), ...requests.map(entry => entry.hubId)]))
+    .filter(id => id && id !== 'null' && id !== 'undefined')
+    .map(id => ({ id, label: hubName(id) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const visible = requests.filter(entry => (!hubFilter || entry.hubId === hubFilter)
+    && (type === 'ALL' || type === entry.type)
     && (filter === 'ALL' || filter === effectiveStatus(entry))
     && `${entry.id} ${entry.technician} ${technicianName(entry.technician)} ${entry.droneId} ${entry.batteryId} ${entry.reason} ${item(entry)} ${damagedItemDetail(entry)}`.toLowerCase().includes(query.trim().toLowerCase()));
   const count = (state: AdminEffectiveStatus) => requests.filter(entry => effectiveStatus(entry) === state).length;
@@ -237,32 +243,42 @@ export function ApprovalsPage() {
   }
   async function confirmSupply() {
     if (!request || !rawRequest || !actionable || !canSupply || saving) return;
-    if (request.type === 'BATTERY' && request.quantity !== 1) { setError('Only one replacement battery can be supplied per request.'); return; }
-    if (!(await confirmAction({ title: 'Supply replacement', message: `Confirm supply for replacement ${request.id}? Stock will be updated and the technician notified.`, confirmLabel: 'Confirm Supply' }))) return;
+    if (request.type === 'BATTERY' && request.quantity !== 1) { setError('Only one battery can be supplied per request.'); return; }
+    if (!(await confirmAction({ title: 'Confirm supply', message: `Confirm supply for request #${request.id}? Stock will be updated and the technician notified.`, confirmLabel: 'Confirm Supply' }))) return;
     setSaving(true); setError('');
     try {
       await adminOperationsApi.supplyReplacement(rawRequest.request_id, request.type === 'BATTERY' ? chosenId : undefined);
-      closeRequest(); setNotice(`Replacement ${request.id} supplied successfully.`); await refresh();
+      closeRequest(); setNotice(`Supply request #${request.id} supplied successfully.`); await refresh();
     } catch (cause) { setError(apiError(cause)); }
     finally { setSaving(false); }
   }
   async function confirmReject() {
     if (!request || !rawRequest || !actionable || !rejectMode || saving) return;
     const reason = rejectionReason.trim(); if (!reason) { setError('Enter a reason for rejection.'); return; }
-    if (!(await confirmAction({ title: 'Reject replacement', message: `Reject replacement ${request.id}?`, confirmLabel: 'Confirm Rejection' }))) return;
+    if (!(await confirmAction({ title: 'Reject request', message: `Reject request #${request.id}?`, confirmLabel: 'Confirm Rejection' }))) return;
     setSaving(true); setError('');
     try {
       await adminOperationsApi.rejectReplacement(rawRequest.request_id, reason);
-      closeRequest(); setNotice(`Replacement ${request.id} rejected successfully.`); await refresh();
+      closeRequest(); setNotice(`Supply request #${request.id} rejected successfully.`); await refresh();
     } catch (cause) { setError(apiError(cause)); }
     finally { setSaving(false); }
   }
 
-  const suppliedId = supply?.selectedPartId ?? supply?.selectedBatteryId ?? request?.approvedPartId ?? request?.partId ?? '—';
+  // Resolve the actual supplied category, not the requested item or a current stock row.
+  // Backend supplies parts using the category ID (e.g. 1 or PART-1).
+  const suppliedId = String(rawRequest?.supplied_item_id ?? request?.approvedPartId ?? '').trim();
+  const suppliedCategoryId = /^(?:PART-)?(\d+)$/i.exec(suppliedId)?.[1];
+  const suppliedCategory = request?.type === 'PART' && suppliedCategoryId !== undefined
+    ? categoryRows.find(p => String(p.id) === suppliedCategoryId) : undefined;
+  const suppliedPartName = suppliedCategory?.name?.trim()
+    || (suppliedCategoryId !== undefined && String(rawRequest?.part_category_id ?? '') === suppliedCategoryId
+      ? rawRequest?.part_name?.trim() : undefined);
+  const suppliedItem = request?.type === 'PART' && suppliedPartName
+    ? suppliedPartName : suppliedId || '—';
 
   const workOrderId = undefined; // Backend does not expose work_order_id on ReplacementRequestOut.
 
-  return <AdminPageShell title="Replacement Records" description="Review reported replacement needs and confirm supply in one step.">
+  return <AdminPageShell title="Supply Requests" description="Review requests to replenish Hub supplies and confirm supply in one step.">
 
     <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
 
@@ -273,8 +289,8 @@ export function ApprovalsPage() {
 
     </div>
 
-    {loading && <OperatorLoadingState label="Loading replacement records…" />}
-    {detailLoading && <OperatorLoadingState label="Loading replacement detail…" compact />}
+    {loading && <OperatorLoadingState label="Loading supply requests…" />}
+    {detailLoading && <OperatorLoadingState label="Loading supply request details…" compact />}
     {error && !request && <div role="alert" className="mb-3 text-sm text-red-500">{error}</div>}
     {notice && <div role="status" className="mb-3 rounded-md border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-sm text-emerald-700">{notice}</div>}
 
@@ -282,24 +298,29 @@ export function ApprovalsPage() {
 
       <AdminToolbar searchValue={query} onSearchChange={setQuery}
 
-        placeholder="Search request, damaged item or technician…"
+        placeholder="Search request, item or technician…"
 
         meta={`${visible.length} of ${requests.length} records`}
 
         filters={<>
 
-          <AdminSelect value={type} onChange={(event) => setType(event.target.value)}>
+          <AdminSelect aria-label="Item type" value={type} onChange={(event) => setType(event.target.value)}>
 
-            <option value="ALL">All types</option><option value="PART">Spare parts</option><option value="BATTERY">Batteries</option>
+            <option value="ALL">All item types</option><option value="PART">Spare parts</option><option value="BATTERY">Batteries</option>
 
           </AdminSelect>
 
-          <AdminSelect value={filter} onChange={(event) => setFilter(event.target.value)}>
+          <AdminSelect aria-label="Request status" value={filter} onChange={(event) => setFilter(event.target.value)}>
 
-            <option value="ALL">All status</option>
+            <option value="ALL">All request statuses</option>
 
             {(Object.keys(labels) as AdminEffectiveStatus[]).map((state) => <option key={state} value={state}>{labels[state]}</option>)}
 
+          </AdminSelect>
+
+          <AdminSelect aria-label="Requesting Hub" value={hubFilter} onChange={event => setHubFilter(event.target.value)}>
+            <option value="">All hubs</option>
+            {hubOptions.map(hub => <option key={hub.id} value={hub.id}>{hub.label}</option>)}
           </AdminSelect>
 
         </>}
@@ -308,7 +329,7 @@ export function ApprovalsPage() {
 
       <div className="table-wrap"><OperatorTable className="admin-pinned-actions">
 
-        <TableHeader><TableRow><TableHead>Request</TableHead><TableHead>Damaged item</TableHead><TableHead>Receiving Hub</TableHead><TableHead>Technician</TableHead><TableHead>Qty</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Request</TableHead><TableHead>Requested item</TableHead><TableHead>Requesting Hub</TableHead><TableHead>Requested by</TableHead><TableHead>Qty</TableHead><TableHead>Request status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
 
         <TableBody>
 
@@ -332,7 +353,7 @@ export function ApprovalsPage() {
 
           })}
 
-          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={7} className="text-center">No matching replacement records.</TableCell></TableRow>}
+          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={7} className="text-center">No matching supply requests.</TableCell></TableRow>}
 
         </TableBody>
 
@@ -356,7 +377,7 @@ export function ApprovalsPage() {
 
             <DialogTitle asChild><div className="text-lg font-semibold leading-snug" style={{ fontFamily: adminDialogFont, fontSize: 16, fontWeight: 600 }}>
 
-              {request ? `Replacement ${request.id}` : 'Replacement not found'}
+              {request ? `Supply Request #${request.id}` : 'Supply request not found'}
 
             </div></DialogTitle>
 
@@ -376,7 +397,7 @@ export function ApprovalsPage() {
 
               <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[var(--admin-text)]">
 
-                <Ban size={17} className="text-red-500" aria-hidden="true" /> Reject replacement
+                <Ban size={17} className="text-red-500" aria-hidden="true" /> Reject request
 
               </div>
 
@@ -408,7 +429,7 @@ export function ApprovalsPage() {
 
               <textarea id="replacement-rejection-reason" value={rejectionReason} maxLength={500} rows={4}
 
-                autoFocus placeholder="e.g. Duplicate report, incorrect component, or replacement not required after reinspection…"
+                autoFocus placeholder="e.g. Duplicate request, incorrect item, or sufficient stock at the Hub…"
 
                 className="admin-replacement-dialog__reason" aria-required="true" aria-invalid={Boolean(error) && !rejectionReason.trim()}
 
@@ -416,7 +437,7 @@ export function ApprovalsPage() {
 
               {/* <div className="mt-1.5 flex items-start justify-between gap-3 text-[11px] text-[var(--admin-muted)]">
 
-              <span>The reason will be saved with the replacement record.</span>
+              <span>The reason will be saved with the supply request.</span>
 
               <span className="shrink-0 tabular-nums">{rejectionReason.length}/500</span>
 
@@ -426,7 +447,7 @@ export function ApprovalsPage() {
 
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--admin-text)]">
 
-                <ClipboardList size={17} color="#FF6B00" aria-hidden="true" /> Reported issue
+                <ClipboardList size={17} color="#FF6B00" aria-hidden="true" /> Request information
 
               </div>
 
@@ -434,13 +455,13 @@ export function ApprovalsPage() {
 
                 <ReadOnlyFact label="Request ID" value={request.id} />
 
-                <ReadOnlyFact label="Technician" value={technicianName(request.technician)} />
+                <ReadOnlyFact label="Requested by" value={technicianName(request.technician)} />
 
-                <ReadOnlyFact label={request.type === 'PART' ? 'Drone ID' : 'Damaged Battery ID'} value={request.type === 'PART' ? request.droneId ?? 'Not recorded' : request.batteryId ?? 'Not recorded'} />
+                {request.type === 'PART' ? <ReadOnlyFact label="Drone ID" value={request.droneId ?? 'Not recorded'} /> : request.batteryId && <ReadOnlyFact label="Battery ID" value={request.batteryId} />}
 
-                <ReadOnlyFact label="Receiving Hub" value={hubName(request.hubId)} />
+                <ReadOnlyFact label="Requesting Hub" value={hubName(request.hubId)} />
 
-                <ReadOnlyFact label="Replacement item" value={request.type === 'PART' ? `${item(request)} · ${request.partId ?? '—'}` : damagedBattery?.battery_model ?? 'Unknown battery model'} />
+                <ReadOnlyFact label="Requested item" value={request.type === 'PART' ? `${item(request)} · ${request.partId ?? '—'}` : damagedBattery?.battery_model ?? 'Unknown battery model'} />
 
                 <ReadOnlyFact label="Quantity" value={request.quantity} />
 
@@ -448,13 +469,13 @@ export function ApprovalsPage() {
 
                 {workOrderId && <ReadOnlyFact label="Work Order" value={workOrderId} />}
 
-                <ReadOnlyFact label="Reported at" value={time(request.createdAt)} />
+                <ReadOnlyFact label="Requested at" value={time(request.createdAt)} />
 
               </dl>
 
               <div className="mt-3 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3">
 
-                <div className="text-xs text-[var(--admin-muted)]">Reason for replacement</div>
+                <div className="text-xs text-[var(--admin-muted)]">Request reason</div>
 
                 <p className="mt-1 text-sm leading-relaxed text-[var(--admin-text)]">{request.reason}</p>
 
@@ -464,13 +485,13 @@ export function ApprovalsPage() {
 
                 <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--admin-text)]">
 
-                  <PackageCheck size={17} color="#FF6B00" aria-hidden="true" /> Confirm replacement supply
+                  <PackageCheck size={17} color="#FF6B00" aria-hidden="true" /> Confirm supply
 
                 </div>
 
                 <label className="block text-xs font-medium text-[var(--admin-text-secondary)]" htmlFor="replacement-item-select">
 
-                  {request.type === 'PART' ? 'Compatible spare part' : 'Available new battery'}
+                  {request.type === 'PART' ? 'Spare part to supply' : 'Battery to supply'}
 
                 </label>
 
@@ -478,7 +499,7 @@ export function ApprovalsPage() {
 
                   onChange={(event) => { setSelectedItemId(event.target.value); setError(''); }}>
 
-                  <option value="">Select a replacement item</option>
+                  <option value="">Select an item to supply</option>
 
                   {request.type === 'PART' ? matchedParts.map((part) => <option key={part.id} value={part.id}>
 
@@ -528,11 +549,11 @@ export function ApprovalsPage() {
 
               {status === 'SUPPLIED' && <div className="mt-5 border-t border-[var(--admin-border)] pt-4">
 
-                <div className="mb-2 text-sm font-semibold">Supply information</div>
+                <div className="mb-2 text-sm font-semibold">Supply details</div>
 
                 <dl className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
 
-                  <ReadOnlyFact label="Supplied item" value={suppliedId} />
+                  <ReadOnlyFact label="Supplied item" value={suppliedItem} />
 
                   <ReadOnlyFact label="Supplied at" value={time(supply?.suppliedAt ?? request.reviewedAt)} />
 
@@ -542,7 +563,7 @@ export function ApprovalsPage() {
 
               {status === 'REJECTED' && <div className="mt-4 rounded-lg border border-red-100 bg-red-50/50 p-3 text-[13px]">
 
-                <div className="font-semibold text-red-600">Replacement rejected</div>
+                <div className="font-semibold text-red-600">Request rejected</div>
 
                 {request.adminNote && <p className="mt-1 leading-relaxed text-[var(--admin-text)]">Reason: {request.adminNote}</p>}
 
