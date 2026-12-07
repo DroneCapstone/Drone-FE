@@ -1,0 +1,44 @@
+/* Keep the existing h2 typography. Only the weather trigger and its popover are styled. */
+.mission-weather-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.page-content .mission-builder .mission-weather-title-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+.mission-weather-title-trigger svg { color: var(--muted, #9097a0); flex-shrink: 0; }
+.mission-weather-title-trigger:focus-visible { outline: 2px solid var(--orange, #f97316); outline-offset: 3px; border-radius: 3px; }
+.mission-weather-source { color: var(--orange, #f97316); font-size: 11px; font-weight: 500; }
+.mission-weather-settings-popover {
+  width: 255px;
+  max-width: calc(100vw - 24px);
+  padding: 14px;
+  border: 1px solid var(--border, #e1e4e8);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text, #252830);
+  font-family: var(--op-font, inherit);
+  font-size: 13px;
+  line-height: 1.45;
+  z-index: 70;
+}
+.mission-weather-settings-heading { display: block; font-size: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border, #e1e4e8); }
+.mission-weather-settings-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 12px 0; }
+.mission-weather-settings-field { display: grid; gap: 6px; margin-bottom: 10px; }
+.mission-weather-settings-field > span:first-child, .mission-weather-settings-note { color: var(--muted, #737b85); font-size: 12px; }
+.mission-weather-settings-note, .mission-weather-settings-error { margin: 8px 0 0; }
+.mission-weather-settings-error { color: var(--red, #dc2626); font-size: 12px; overflow-wrap: anywhere; }
+.mission-weather-settings-retry { margin-top: 8px; color: var(--orange, #f97316); border: 0; background: none; padding: 0; cursor: pointer; }
