@@ -1,8 +1,8 @@
-import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { useAdminConfirm } from '../../components/AdminConfirmDialog';
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
+import { AdminDateRangePicker, calendarDateKey } from '../../components/AdminDateRangePicker';
 import { useSearchParams } from 'react-router-dom';
 import { adminDisplayText } from '../../utils/adminDisplayText';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
@@ -26,6 +26,17 @@ const paymentOf = (row: JsonRow) => field(row, 'payment_id', 'transaction_id', '
 const customerIdOf = (row: JsonRow) => field(row, 'customer_id', 'user_id');
 const amountOf = (row: JsonRow) => amount(row, 'amount', 'amount_vnd', 'total_amount', 'paid_amount');
 const paidAt = (row: JsonRow) => timestamp(row, 'paid_at', 'payment_at');
+// Match the calendar day displayed in Paid at (the existing browser-local time).
+const paidDateKey = (row: JsonRow) => {
+  const raw = field(row, 'paid_at', 'payment_at');
+  const date = new Date(raw);
+  return Number.isFinite(date.getTime()) ? calendarDateKey(date) : '';
+};
+const matchesPaidDate = (row: JsonRow, from: string, to: string) => {
+  if (!from && !to) return true;
+  const date = paidDateKey(row);
+  return Boolean(date && (!from || date >= from) && (!to || date <= to));
+};
 const statusTone = (row: JsonRow) => statusOf(row) === 'PAID' ? 'success' as const : statusOf(row) === 'FAILED' ? 'danger' as const : statusOf(row) === 'PENDING' ? 'warning' as const : 'neutral' as const;
 const canRefund = (row: JsonRow) => statusOf(row) === 'PAID' && orderOf(row) !== '—';
 const shortId = (id: string) => id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
@@ -43,10 +54,12 @@ export function TransactionsPage() {
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState('all');
+  const [paidFrom, setPaidFrom] = useState('');
+  const [paidTo, setPaidTo] = useState('');
   const [selected, setSelected] = useState<JsonRow | null>(null);
   const [detail, setDetail] = useState<JsonRow | null>(null);
   const [reason, setReason] = useState('');
-  useEffect(() => { setQuery(initialQuery); setStatus('all'); }, [initialQuery]);
+  useEffect(() => { setQuery(initialQuery); setStatus('all'); setPaidFrom(''); setPaidTo(''); }, [initialQuery]);
 
   async function refresh() {
     setLoading(true); setError('');
@@ -71,6 +84,7 @@ export function TransactionsPage() {
     const user = userMap.get(customerIdOf(row));
     const search = query.trim().toLowerCase();
     return (status === 'all' || statusOf(row) === status) &&
+      matchesPaidDate(row, paidFrom, paidTo) &&
       [orderOf(row), paymentOf(row), customerIdOf(row), customerName(row), user?.email ?? ''].some(value => value.toLowerCase().includes(search));
   });
   const settled = items.filter(row => ['PAID', 'REFUNDED'].includes(statusOf(row)));
@@ -106,10 +120,9 @@ export function TransactionsPage() {
       <AdminSummaryCard label="Failed / refunded" value={items.filter(row => ['FAILED', 'REFUNDED'].includes(statusOf(row))).length} icon={CircleX} />
     </div>
     <OperatorPanel className="flush-panel">
-      <AdminToolbar searchValue={query} onSearchChange={setQuery} placeholder="Search order, payment or customer..." filters={<AdminSelect value={status} onChange={e => setStatus(e.target.value)}><option value="all">All statuses</option><option value="PENDING">Pending</option><option value="PAID">Paid</option><option value="FAILED">Failed</option><option value="REFUNDED">Refunded</option></AdminSelect>} meta={`${visible.length} of ${items.length} transactions`} />
-      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, status])}>{(start, end) => (
-<div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Order ID</TableHead><TableHead>Customer</TableHead><TableHead>Amount</TableHead><TableHead>Status</TableHead><TableHead>Paid at</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
-        {visible.slice(start, end).map((row, index) => <TableRow key={`${paymentOf(row)}-${index}`} className="cursor-pointer" tabIndex={0} title="Double-click to view transaction details" aria-label={`Order ${orderOf(row)}. Press Enter to view transaction details.`} onDoubleClick={event => { if (!(event.target instanceof Element && event.target.closest('button, a'))) setDetail(row); }} onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); setDetail(row); } }}>
+      <AdminToolbar searchValue={query} onSearchChange={setQuery} placeholder="Search order, payment or customer..." filters={<><AdminSelect aria-label="Payment status" value={status} onChange={e => setStatus(e.target.value)}><option value="all">All payment statuses</option><option value="PENDING">Pending</option><option value="PAID">Paid</option><option value="FAILED">Failed</option><option value="REFUNDED">Refunded</option></AdminSelect><AdminDateRangePicker label="Paid date range" placeholder="Paid date range" from={paidFrom} to={paidTo} onChange={(from, to) => { setPaidFrom(from); setPaidTo(to); }}/>{(paidFrom || paidTo) && <button type="button" className="text-button" onClick={() => { setPaidFrom(''); setPaidTo(''); }}>Clear dates</button>}</>} meta={`${visible.length} of ${items.length} transactions`} />
+      <div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Order ID</TableHead><TableHead>Customer</TableHead><TableHead>Amount</TableHead><TableHead>Payment status</TableHead><TableHead>Paid at</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
+        {visible.map((row, index) => <TableRow key={`${paymentOf(row)}-${index}`} className="cursor-pointer" tabIndex={0} title="Double-click to view transaction details" aria-label={`Order ${orderOf(row)}. Press Enter to view transaction details.`} onDoubleClick={event => { if (!(event.target instanceof Element && event.target.closest('button, a'))) setDetail(row); }} onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); setDetail(row); } }}>
           <TableCell><strong>{orderOf(row) !== '—' ? orderOf(row) : paymentOf(row)}</strong></TableCell>
           <TableCell><span title={customerIdOf(row) !== '—' ? customerIdOf(row) : undefined} className="break-words">{customerText(row)}</span></TableCell>
           <TableCell className="whitespace-nowrap">{money(amountOf(row))}</TableCell>
@@ -119,7 +132,6 @@ export function TransactionsPage() {
         </TableRow>)}
         {!visible.length && <TableRow><TableCell colSpan={6} className="p-5 text-center">{items.length === 0 ? 'No transactions yet.' : 'No transactions match your filters.'}</TableCell></TableRow>}
       </TableBody></OperatorTable></div>
-)}</AdminTablePagination>
     </OperatorPanel>
     </>}
     <Dialog open={!!detail} onOpenChange={open => { if (!open) setDetail(null); }}>
@@ -138,7 +150,7 @@ export function TransactionsPage() {
             ...(field(detail, 'refund_at') !== '—' ? [['Refunded at', timestamp(detail, 'refund_at')]] : []),
             ...(field(detail, 'refund_reason') !== '—' ? [['Refund reason', adminDisplayText(field(detail, 'refund_reason'))]] : []),
           ].map(([label, value]) => <div key={label} className="grid grid-cols-[minmax(100px,1fr)_minmax(0,2fr)] gap-3 py-2"><dt className="text-muted-foreground">{label}</dt><dd className="break-words text-right font-medium">{value}</dd></div>)}
-          <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Status</dt><dd><StatusBadge tone={statusTone(detail)}>{statusOf(detail)}</StatusBadge></dd></div>
+          <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Payment status</dt><dd><StatusBadge tone={statusTone(detail)}>{statusOf(detail)}</StatusBadge></dd></div>
         </dl>
         <div className="form-actions mt-5"><ActionButton variant="secondary" onClick={() => setDetail(null)}>Close</ActionButton></div>
       </div></DialogContent>}

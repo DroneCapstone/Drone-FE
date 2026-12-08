@@ -15,6 +15,11 @@ export function number(v: RecordData, ...keys: string[]): number | undefined {
     const x = text(v, ...keys);
     return x && Number.isFinite(Number(x)) ? Number(x) : undefined;
 }
+/** Only an explicitly recorded takeoff percentage is a historical start value. */
+export function actualStartBatteryPct(r: RecordData): number | undefined {
+    const value = number(r, 'actual_start_battery_pct');
+    return value !== undefined && value >= 0 && value <= 100 ? value : undefined;
+}
 export function rows(v: unknown, keys: string[]): unknown[] {
     if (Array.isArray(v))
         return v;
@@ -49,6 +54,7 @@ export interface RecordedLeg {
     departed: string;
     arrived: string;
     startPct?: number;
+    actualStartPct?: number;
     endPct?: number;
 }
 export interface HistoryMission {
@@ -73,7 +79,7 @@ export function mapMission(v: unknown): HistoryMission {
         throw new Error('A mission has no identifier.');
     const list = r.legs_detail ?? r.legs ?? r.mission_legs;
     // Never substitute scheduled_route or predicted values for actual legs.
-    const legs = (Array.isArray(list) ? list : []).map((x, i) => { const l = record(x); return { id: text(l, 'id', 'leg_id') || String(i + 1), sequence: number(l,'leg_sequence_no','sequence_no','sequence') ?? i+1, from: text(l, 'from_hub_id', 'fromHubId', 'origin_hub_id'), to: text(l, 'to_hub_id', 'toHubId', 'destination_hub_id'), status: text(l, 'status'), battery: text(l, 'actual_battery_id', 'battery_id', 'batteryId'), departed: validTime(text(l, 'leg_started_at','started_at','departed_at', 'departedAt')), arrived: validTime(text(l, 'leg_completed_at','completed_at','arrived_at', 'arrivedAt')), startPct: number(l, 'actual_start_battery_pct', 'start_battery_pct','battery_pct_begin'), endPct: number(l, 'actual_end_battery_pct', 'end_battery_pct') }; });
+    const legs = (Array.isArray(list) ? list : []).map((x, i) => { const l = record(x); return { id: text(l, 'id', 'leg_id') || String(i + 1), sequence: number(l,'leg_sequence_no','sequence_no','sequence') ?? i+1, from: text(l, 'from_hub_id', 'fromHubId', 'origin_hub_id'), to: text(l, 'to_hub_id', 'toHubId', 'destination_hub_id'), status: text(l, 'status'), battery: text(l, 'actual_battery_id', 'battery_id', 'batteryId'), departed: validTime(text(l, 'leg_started_at','started_at','departed_at', 'departedAt')), arrived: validTime(text(l, 'leg_completed_at','completed_at','arrived_at', 'arrivedAt')), startPct: number(l, 'actual_start_battery_pct', 'start_battery_pct','battery_pct_begin'), actualStartPct: actualStartBatteryPct(l), endPct: number(l, 'actual_end_battery_pct', 'end_battery_pct') }; });
     const bundled = r.bundled_order_ids ?? r.bundledOrderIds;
     return { id, flightId: text(r, 'flight_id') || undefined, drone: text(r, 'drone_id', 'droneId'), origin: text(r, 'origin_hub_id', 'originHubId', 'from_hub_id'), destination: text(r, 'destination_hub_id', 'destinationHubId', 'to_hub_id'), route: text(r, 'route_string', 'route_path_string', 'route', 'route_name'), status: ['COMPLETED', 'MISSION_COMPLETED', 'ARRIVAL_COMPLETED'].includes(status) ? 'Completed' : ['FAILED', 'REJECTED'].includes(status) ? 'Failed' : ['FLYING', 'IN_PROGRESS', 'ACTIVE', 'ACTIVE_MISSION'].includes(status) ? 'Flying' : ['SCHEDULED', 'APPROVED', 'PENDING_APPROVAL', 'AWAITING_PAYMENT'].includes(status) ? 'Scheduled' : text(r, 'status') || 'Unknown', departed: validTime(text(r, 'departed_at', 'departedAt', 'departure')), arrived: validTime(text(r, 'arrived_at', 'arrivedAt', 'arrival')), orderIds: [...new Set([text(r, 'order_id', 'orderId'), ...(Array.isArray(r.order_ids) ? r.order_ids.filter((x): x is string => typeof x === 'string') : []), ...(Array.isArray(bundled) ? bundled.filter((x): x is string => typeof x === 'string') : [])].filter(Boolean))], legs, raw: r };
 }
@@ -133,6 +139,27 @@ async function findFlightRecord(id:string,flightId?:string):Promise<RecordData>{
     const result=await readAdminHistory('/admin/fleet/flights',['flights'],r=>text(r,'flight_id','id','mission_id'),{},50,matches);
     return result.items.find(matches)??{};
 }
+/** Flight detail may omit the new field while mission detail already returns it.
+ * Keep the primary leg list and supplement only a matching leg/battery snapshot. */
+export function withActualLegStarts(f: RecordData, o: RecordData): unknown {
+    const flightLegs = f.legs_detail ?? f.legs ?? f.mission_legs;
+    const missionLegs = o.legs_detail ?? o.legs ?? o.mission_legs;
+    if (!Array.isArray(flightLegs) || !flightLegs.length) return missionLegs ?? flightLegs;
+    if (!Array.isArray(missionLegs)) return flightLegs;
+    return flightLegs.map(value => {
+        const leg = record(value);
+        if (actualStartBatteryPct(leg) !== undefined) return value;
+        const id = text(leg, 'leg_id', 'id');
+        const battery = text(leg, 'actual_battery_id', 'battery_id', 'batteryId');
+        if (!id || !battery) return value;
+        const matches = missionLegs.map(record).filter(other =>
+            text(other, 'leg_id', 'id') === id &&
+            text(other, 'actual_battery_id', 'battery_id', 'batteryId') === battery);
+        if (matches.length !== 1) return value;
+        const start = actualStartBatteryPct(matches[0]);
+        return start === undefined ? value : { ...leg, actual_start_battery_pct: start };
+    });
+}
 export async function getMission(id: string, flightId?: string, seed:RecordData={}): Promise<HistoryMission> {
     let resolved=flightId, index:RecordData=text(seed,'mission_id','id')===id?seed:{};
     if(!resolved){try{index=await findFlightRecord(id);resolved=text(index,'flight_id')||undefined;}catch{/* Operator detail still available */}}
@@ -156,7 +183,7 @@ export async function getMission(id: string, flightId?: string, seed:RecordData=
         incidents:f.incidents??o.incidents,payload_weight_kg:nonnegative(f,'payload_weight_kg')??nonnegative(o,'payload_weight_kg','payload_kg')??nonnegative(index,'payload_weight_kg'),
         departed_at:text(o,'departed_at','departedAt')||text(f,'departure','departed_at')||text(index,'departure','departed_at'),
         arrived_at:text(o,'arrived_at','arrivedAt')||text(f,'arrival','arrived_at')||text(index,'arrival','arrived_at'),
-        legs_detail:f.legs_detail??f.legs??f.mission_legs??o.legs_detail??o.legs??o.mission_legs,
+        legs_detail:withActualLegStarts(f,o),
     };
     return mapMission(combined);
 }

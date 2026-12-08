@@ -31,7 +31,7 @@ export function DroneDetailDialogs({ drone, confirmActive, onConfirmClose, onCon
       {order && <AdminDialogContent className="dd-dialog"><div className="dd-dialog-head"><DialogTitle asChild><h2>{order.id}</h2></DialogTitle><p>Demo Work Order · Read-only for Admin</p></div>
         <div className="dd-dialog-details">
           <DetailRow label="Issue">{order.issue}</DetailRow>
-          <DetailRow label="Status"><DetailBadge tone={order.status === 'COMPLETED' ? 'green' : 'blue'}>{order.status.replace('_', ' ')}</DetailBadge></DetailRow>
+          <DetailRow label="Work order status"><DetailBadge tone={order.status === 'COMPLETED' ? 'green' : 'blue'}>{order.status.replace('_', ' ')}</DetailBadge></DetailRow>
           <DetailRow label="Technician">{order.technician}</DetailRow>
           <DetailRow label="Updated">{formatDroneDate(order.updatedAt)}</DetailRow>
           <DetailRow label="Diagnosis">{order.diagnosis}</DetailRow>
@@ -45,7 +45,7 @@ export function DroneDetailDialogs({ drone, confirmActive, onConfirmClose, onCon
         <div className="dd-dialog-details">
           <DetailRow label="Mission">{flight.missionId}</DetailRow><DetailRow label="Route">{flight.route}</DetailRow>
           <DetailRow label="Departure">{formatDroneDate(flight.departure)}</DetailRow><DetailRow label="Arrival">{formatDroneDate(flight.arrival)}</DetailRow>
-          <DetailRow label="Energy">{flight.energy}</DetailRow><DetailRow label="Status">{flight.status}</DetailRow>
+          <DetailRow label="Energy">{flight.energy}</DetailRow><DetailRow label="Flight status">{flight.status}</DetailRow>
         </div><div className="dd-dialog-actions"><ActionButton variant="secondary" onClick={onFlightClose}>Close</ActionButton></div>
       </AdminDialogContent>}
     </Dialog>

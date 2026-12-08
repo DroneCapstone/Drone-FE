@@ -149,9 +149,9 @@ function formatValue(key: string, value: unknown): string {
   return String(value);
 }
 
-function ContextCard({ title, data }: { title: string; data?: Record<string, unknown> | null }) {
+function ContextCard({ title, data, hiddenFields = [] }: { title: string; data?: Record<string, unknown> | null; hiddenFields?: readonly string[] }) {
   if (!data) return null;
-  const rows = Object.entries(data).filter(([key]) => !HIDDEN.has(key));
+  const rows = Object.entries(data).filter(([key]) => !HIDDEN.has(key) && !hiddenFields.includes(key));
   return (
     <section className="rounded-lg border border-[var(--tech-border,var(--border))] bg-[var(--tech-surface-2,var(--surface-2))] p-4">
       <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tech-muted,var(--muted))]">{title}</h3>
@@ -173,10 +173,12 @@ interface Props {
   /** Nút mở trang liên quan (đơn / chuyến bay). Bỏ qua nếu không có. */
   onOpenRelated?: () => void;
   relatedLabel?: string;
+  /** Hide the drone battery percentage in notification context, without changing API data. */
+  hideDroneBattery?: boolean;
   onClose: () => void;
 }
 
-export function NotificationDetailDialog({ load, onOpenRelated, relatedLabel = 'Open related page', onClose }: Props) {
+export function NotificationDetailDialog({ load, onOpenRelated, relatedLabel = 'Open related page', hideDroneBattery = false, onClose }: Props) {
   const [detail, setDetail] = useState<NotificationDetailData | null>(null);
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState<string | null>(null);
@@ -225,7 +227,7 @@ export function NotificationDetailDialog({ load, onOpenRelated, relatedLabel = '
           <div className="mt-3 grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
             <ContextCard title="Order" data={detail.order} />
             <ContextCard title="Mission" data={detail.mission} />
-            <ContextCard title="Drone" data={detail.drone} />
+            <ContextCard title="Drone" data={detail.drone} hiddenFields={hideDroneBattery ? ['battery_level_pct'] : []} />
           </div>
 
           <section className="mt-4">

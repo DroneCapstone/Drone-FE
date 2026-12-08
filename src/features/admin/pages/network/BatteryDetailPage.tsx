@@ -43,7 +43,7 @@ export function BatteryDetailPage() {
         </dl></section>
         <section className="abd-card"><h2>Status &amp; assignment</h2><dl className="abd-data">
           <div><dt>Operational status</dt><dd><StatusBadge tone={operational.toUpperCase() === 'READY' ? 'success' : 'warning'}>{operational}</StatusBadge></dd></div>
-          <div><dt>Lifecycle</dt><dd><StatusBadge tone={lifecycle.toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{lifecycle}</StatusBadge></dd></div>
+          <div><dt>Lifecycle status</dt><dd><StatusBadge tone={lifecycle.toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{lifecycle}</StatusBadge></dd></div>
           <div><dt>Installed on Drone</dt><dd>{battery.drone_id != null ? <Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(String(battery.drone_id))}`}>{String(battery.drone_id)}<ExternalLink size={12}/></Link> : 'Not installed'}</dd></div>
           <div><dt>Charge level</dt><dd>{battery.charge_level_pct == null ? '—' : `${battery.charge_level_pct}%`}</dd></div>
           <div><dt>Last charged</dt><dd>{battery.last_charged_at ? new Date(battery.last_charged_at).toLocaleString('en-GB') : '—'}</dd></div>
