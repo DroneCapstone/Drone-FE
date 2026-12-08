@@ -1843,6 +1843,15 @@ export function TransitMissionsPage() {
                         </p>
                         <p className="mt-1 break-all text-[15px] font-semibold text-orange-500">
                           {operatorAssignedBatteryId(mission) || "Not assigned"}
+                          {operatorAssignedBatteryId(mission) &&
+                            typeof mission.assignedReplacementBatteryPct === "number" &&
+                            Number.isFinite(mission.assignedReplacementBatteryPct) &&
+                            mission.assignedReplacementBatteryPct >= 0 &&
+                            mission.assignedReplacementBatteryPct <= 100 && (
+                              <span className="ml-2 whitespace-nowrap text-[13px]">
+                                · {mission.assignedReplacementBatteryPct}%
+                              </span>
+                            )}
                         </p>
                       </div>
                       <Button
