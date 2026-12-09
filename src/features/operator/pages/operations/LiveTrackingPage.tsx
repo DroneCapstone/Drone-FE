@@ -15,6 +15,7 @@ import { LiveMapTiler, type LiveMapTilerHandle, type LiveMapStyle } from './Live
 import { OperationPageShell } from './OperationPageShell';
 import { LiveSimulationSpeed } from './LiveSimulationSpeed';
 import { resolveLiveFlightStatus } from './liveFlightStatus';
+import { confirmedGpsSegments, isSignalDisconnected, projectLiveSignal, type LiveSignalMemory } from './liveSignalTracking';
 import './operations-enhanced.css';
 import './digital-twin-live.css';
 import './live-map-style-picker.css';
@@ -266,7 +267,7 @@ export function LiveTrackingPage() {
     return result;
   }, [missionIds, missionById]);
   const hubNames = useMemo(() => new Map((hubsQuery.data ?? []).map(hub => [hub.id, hub.name])), [hubsQuery.data]);
-  const liveDrone = useMemo(() => sourceDrones.map(drone => {
+  const assessedDrones = useMemo(() => sourceDrones.map(drone => {
     const flight = resolveLiveFlightStatus(drone, missionById[drone.missionId], hubNames);
     const confirmedGroundStop = ['relay', 'awaiting-swap', 'swapping', 'ready-to-depart', 'destination', 'completed', 'scheduled'].includes(flight.key);
     // A lack of telemetry after BE has explicitly logged arrival is normal for
@@ -283,6 +284,31 @@ export function LiveTrackingPage() {
     // clockTick refreshes computed age even when no new telemetry arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [sourceDrones, missionById, hubNames, clockTick]);
+  const trailsKey = trailsQuery.map(item => item.dataUpdatedAt).join(':');
+  const histories = useMemo(() => {
+    const out: Record<string, MissionTelemetryPoint[]> = {};
+    missionIds.forEach((id, i) => { out[id] = (trailsQuery[i]?.data ?? []) as MissionTelemetryPoint[]; });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missionIds, trailsKey]);
+  // Never replace the entire historical path with the last inline GPS window.
+  // Merge only within the same Mission, regardless of Selected/All/Follow mode.
+  const rawMapHistories = useMemo(() => {
+    const result: Record<string, MissionTelemetryPoint[]> = { ...histories };
+    for (const drone of assessedDrones) {
+      if (drone.missionId && drone.trail?.length) {
+        result[drone.missionId] = mergeLiveGps(histories[drone.missionId] ?? [], drone.trail);
+      }
+    }
+    return result;
+  }, [histories, assessedDrones]);
+  const signalMemory = useRef<LiveSignalMemory>(new Map());
+  const signalProjection = useMemo(() => projectLiveSignal(signalMemory.current, assessedDrones, rawMapHistories, incidentById),
+    [assessedDrones, rawMapHistories, incidentById]);
+  useEffect(() => { signalMemory.current = signalProjection.memory; }, [signalProjection]);
+  const liveDrone = signalProjection.drones;
+  const signalGaps = signalProjection.gaps;
+  const mapHistories = rawMapHistories;
   // Only the already-established BE arrival status changes the presentation of
   // missing plan geometry. Actual GPS records are never modified or synthesized.
   const arrivedMissionIds = useMemo(() => new Set(liveDrone.filter(drone => {
@@ -304,33 +330,15 @@ export function LiveTrackingPage() {
     // clockTick makes expired cards disappear without needing another API event.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rememberedIds, missionIds, missionById, filter, clockTick]);
-  const trailsKey = trailsQuery.map(item => item.dataUpdatedAt).join(':');
   const checkpointQuery = useMissionHubCheckpointsQuery(selectedDrone?.missionId ?? '', 10_000);
   useEffect(() => {
     if (!selectedDroneId && liveDrone[0]) setSelectedDroneId(liveDrone[0].id);
     else if (selectedDroneId && !liveDrone.some(d => d.id === selectedDroneId)) setSelectedDroneId(liveDrone[0]?.id ?? '');
   }, [selectedDroneId, liveDrone]);
-  const histories = useMemo(() => {
-    const out: Record<string, MissionTelemetryPoint[]> = {};
-    missionIds.forEach((id, i) => { out[id] = (trailsQuery[i]?.data ?? []) as MissionTelemetryPoint[]; });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missionIds, trailsKey]);
-  // Never replace the entire historical path with the last inline GPS window.
-  // Merge only within the same Mission, regardless of Selected/All/Follow mode.
-  const mapHistories = useMemo(() => {
-    const result: Record<string, MissionTelemetryPoint[]> = { ...histories };
-    for (const drone of liveDrone) {
-      if (drone.missionId && drone.trail?.length) {
-        result[drone.missionId] = mergeLiveGps(histories[drone.missionId] ?? [], drone.trail);
-      }
-    }
-    return result;
-  }, [histories, liveDrone]);
   const logEvents = useMemo(() => {
     const events: LogEvent[] = [...incidentLogs];
     liveDrone.forEach(drone => {
-      const history = histories[drone.missionId] ?? [];
+      const history = confirmedGpsSegments(histories[drone.missionId] ?? [], signalGaps[drone.missionId]).flat();
       history.slice(-12).forEach(p => {
         if (p.recordedAt) events.push({ key: `${drone.missionId}:telemetry:${p.id}`, time: p.recordedAt, missionId: drone.missionId, droneId: drone.id, level: 'Normal', message: `Telemetry received · ${measure(p.altitudeM, ' m')} altitude · ${measure(p.batteryVoltage, ' V')}` });
       });
@@ -346,10 +354,11 @@ export function LiveTrackingPage() {
     const others = events.filter(e => !e.key.includes(':incident:'));
     const sortTime = (a: LogEvent, b: LogEvent) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0);
     return [...incidents.sort(sortTime).slice(0, 70), ...others.sort(sortTime).slice(0, Math.max(0, 70 - incidents.length))];
-  }, [liveDrone, histories, checkpointQuery.data, selectedDrone, incidentLogs]);
+  }, [liveDrone, histories, signalGaps, checkpointQuery.data, selectedDrone, incidentLogs]);
   const visibleLogs = logFilter === 'selected' && selectedDrone ? logEvents.filter(e => e.missionId === selectedDrone.missionId) : logEvents;
-  const selectedHistory = selectedDrone ? mapHistories[selectedDrone.missionId] ?? [] : [];
-  const heading = selectedHistory.length > 1 ? bearing(selectedHistory[selectedHistory.length - 2], selectedHistory[selectedHistory.length - 1]) : undefined;
+  const selectedSegments = selectedDrone ? confirmedGpsSegments(mapHistories[selectedDrone.missionId] ?? [], signalGaps[selectedDrone.missionId]) : [];
+  const selectedHistory = selectedSegments[selectedSegments.length - 1] ?? [];
+  const heading = selectedDrone && !isSignalDisconnected(selectedDrone) && selectedHistory.length > 1 ? bearing(selectedHistory[selectedHistory.length - 2], selectedHistory[selectedHistory.length - 1]) : undefined;
   // Selecting an aircraft also follows its actual GPS marker.
   function selectFromAircraftList(aircraft: LiveTrackingDrone) {
     setSelectedDroneId(aircraft.id);
@@ -416,6 +425,7 @@ export function LiveTrackingPage() {
               hubs={hubsQuery.data ?? []}
               drones={liveDrone}
               histories={mapHistories}
+              signalGaps={signalGaps}
               plannedRoutes={plannedRoutes}
               arrivedMissionIds={arrivedMissionIds}
               connectionHealthy={!error}
@@ -454,7 +464,8 @@ export function LiveTrackingPage() {
             {selectedDrone.health === 'Critical' && <div className="live-incident-notice" role="status">
               <Icon name="alert" size={16} />
               <div><strong>Critical · {resolveLiveFlightStatus(selectedDrone, missionById[selectedDrone.missionId], hubNames).label}</strong>
-                <span>{selectedDrone.incidentReason || selectedDrone.anomaly || 'Critical aircraft status'}</span></div>
+                <span>{selectedDrone.incidentReason || selectedDrone.anomaly || 'Critical aircraft status'}</span>
+                {isSignalDisconnected(selectedDrone) && <span>Last known position · Waiting for a confirmed GPS fix</span>}</div>
               {selectedDrone.incidentId && <button type="button" onClick={() => navigate('/operator/operations/incidents')}>View incidents</button>}
             </div>}
             <div className="live-summary-groups">
