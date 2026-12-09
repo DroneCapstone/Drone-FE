@@ -8,6 +8,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LiveTrackingDrone, MissionHubSummary, MissionTelemetryPoint } from '../../api/missionApi';
 import type { RouteLegSnapshot } from '../../types/operator';
 import './live-maptiler.css';
+import { confirmedGpsSegments, isSignalDisconnected, type SignalGap } from './liveSignalTracking';
 
 // Must be set before constructing the first Map (including React Strict Mode remounts).
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -28,6 +29,7 @@ type Props = {
   hubs: MissionHubSummary[];
   drones: LiveTrackingDrone[];
   histories: Record<string, MissionTelemetryPoint[]>;
+  signalGaps: Record<string, SignalGap[]>;
   /** Planned hub-to-hub Mission route, separate from recorded GPS. */
   plannedRoutes: Record<string, RouteLegSnapshot[] | undefined>;
   arrivedMissionIds: ReadonlySet<string>;
@@ -67,6 +69,7 @@ type MovingMarker = {
   gpsCadenceMs: number;
   pausedAt?: number;
   wasGroundStop: boolean;
+  wasDisconnected: boolean;
 };
 // The previous predictive animation could travel *ahead* of BE and then use a
 // correction vector that dragged the marker backwards whenever GPS caught up.
@@ -252,6 +255,7 @@ function drawPlannedRoutes(
   hubs: Props['hubs'],
   histories: Props['histories'],
   arrivedMissionIds: ReadonlySet<string>,
+  signalGaps: Props['signalGaps'],
   selectedMissionId?: string,
 ) {
   const data = emptyCollection();
@@ -280,12 +284,14 @@ function drawPlannedRoutes(
       segments.push({ from, to, start: routeDistance, length });
       routeDistance += length;
     }
-    const coverage = recordedRouteCoverage(segments, histories[missionId] ?? []);
+    const hasSignalGap = Boolean(signalGaps[missionId]?.length);
+    // Do not turn an unobserved interval into a completed/solid planned line.
+    const coverage = hasSignalGap ? null : recordedRouteCoverage(segments, histories[missionId] ?? []);
     for (const segment of segments) {
       for (const coordinates of uncoveredLegParts(segment, coverage)) {
         data.features.push({
           type: 'Feature',
-          properties: { selected: String(missionId === selectedMissionId), completedPlan: String(arrivedMissionIds.has(missionId)) },
+          properties: { selected: String(missionId === selectedMissionId), completedPlan: String(!hasSignalGap && arrivedMissionIds.has(missionId)) },
           geometry: { type: 'LineString', coordinates },
         });
       }
@@ -334,18 +340,39 @@ function drawPlannedRoutes(
   return data.features.some(feature => feature.properties.completedPlan === 'true');
 }
 
-function drawTrails(map: MapLibreMap, histories: Props['histories'], selectedMissionId?: string) {
+function drawTrails(map: MapLibreMap, histories: Props['histories'], signalGaps: Props['signalGaps'], selectedMissionId?: string) {
   const data = emptyCollection();
   for (const [missionId, history] of Object.entries(histories)) {
-    const coordinates = getLine(history);
-    if (coordinates.length < 2) continue;
-    data.features.push({ type: 'Feature', properties: { selected: String(missionId === selectedMissionId) }, geometry: { type: 'LineString', coordinates } });
+    const gaps = signalGaps[missionId] ?? [];
+    for (const segment of confirmedGpsSegments(history, gaps)) {
+      const coordinates = getLine(segment);
+      if (coordinates.length < 2) continue;
+      data.features.push({ type: 'Feature', properties: { selected: String(missionId === selectedMissionId), gap: 'false' }, geometry: { type: 'LineString', coordinates } });
+    }
+  }
+  // Show the two observed endpoints only after reconnection. The dotted
+  // connector denotes missing telemetry, NOT the actual path taken.
+  for (const [missionId, gaps] of Object.entries(signalGaps)) {
+    for (const gap of gaps) {
+      const from = asPoint(gap.before?.longitude, gap.before?.latitude);
+      const to = asPoint(gap.after?.longitude, gap.after?.latitude);
+      if (!from || !to || distanceInMeters(from, to) < 1) continue;
+      data.features.push({ type: 'Feature', properties: { selected: String(missionId === selectedMissionId), gap: 'true' }, geometry: { type: 'LineString', coordinates: [from, to] } });
+    }
   }
   syncLineSource(map, 'droneoptai-trails', data);
+  if (!map.getLayer('droneoptai-signal-gaps')) {
+    map.addLayer({
+      id: 'droneoptai-signal-gaps', type: 'line', source: 'droneoptai-trails',
+      filter: ['==', ['get', 'gap'], 'true'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ef4444', 'line-opacity': 0.95, 'line-width': 3.5, 'line-dasharray': [0.5, 2.2] },
+    });
+  }
   if (!map.getLayer('droneoptai-trails')) {
     map.addLayer({
       id: 'droneoptai-trails', type: 'line', source: 'droneoptai-trails',
-      filter: ['==', ['get', 'selected'], 'false'],
+      filter: ['all', ['==', ['get', 'selected'], 'false'], ['==', ['get', 'gap'], 'false']],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': '#f97316',
@@ -357,7 +384,7 @@ function drawTrails(map: MapLibreMap, histories: Props['histories'], selectedMis
   if (!map.getLayer('droneoptai-trails-selected')) {
     map.addLayer({
       id: 'droneoptai-trails-selected', type: 'line', source: 'droneoptai-trails',
-      filter: ['==', ['get', 'selected'], 'true'],
+      filter: ['all', ['==', ['get', 'selected'], 'true'], ['==', ['get', 'gap'], 'false']],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': '#f97316',
@@ -409,13 +436,13 @@ function configureCompactAttribution(map: MapLibreMap): () => void {
   return () => observer.disconnect();
 }
 
-export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveMapTiler({ hubs, drones, histories, plannedRoutes, arrivedMissionIds, mapStyle, selectedMissionId, onSelectMission, connectionHealthy = true }, ref) {
+export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveMapTiler({ hubs, drones, histories, signalGaps, plannedRoutes, arrivedMissionIds, mapStyle, selectedMissionId, onSelectMission, connectionHealthy = true }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const hubsRef = useRef(new Map<string, Marker>());
   const dronesRef = useRef(new Map<string, MovingMarker>());
-  const stateRef = useRef({ hubs, drones, histories, plannedRoutes, arrivedMissionIds, selectedMissionId, onSelectMission, connectionHealthy });
-  stateRef.current = { hubs, drones, histories, plannedRoutes, arrivedMissionIds, selectedMissionId, onSelectMission, connectionHealthy };
+  const stateRef = useRef({ hubs, drones, histories, signalGaps, plannedRoutes, arrivedMissionIds, selectedMissionId, onSelectMission, connectionHealthy });
+  stateRef.current = { hubs, drones, histories, signalGaps, plannedRoutes, arrivedMissionIds, selectedMissionId, onSelectMission, connectionHealthy };
   // One animation clock for all aircraft; refetches never restart this clock.
   const animationClockRef = useRef<number | null>(null);
   const followRef = useRef<string | null>(null);
@@ -567,11 +594,13 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
         const activeIds = new Set(current.drones.map(drone => drone.missionId));
         const routes = scopeFlightPaths(current.plannedRoutes, pathScope, current.selectedMissionId, activeIds);
         const trails = scopeFlightPaths(current.histories, pathScope, current.selectedMissionId, activeIds);
-        drawPlannedRoutes(map, routes, current.hubs, trails, current.arrivedMissionIds, current.selectedMissionId);
-        drawTrails(map, trails, current.selectedMissionId);
+        const gaps = scopeFlightPaths(current.signalGaps, pathScope, current.selectedMissionId, activeIds);
+        drawPlannedRoutes(map, routes, current.hubs, trails, current.arrivedMissionIds, gaps, current.selectedMissionId);
+        drawTrails(map, trails, gaps, current.selectedMissionId);
+        ensureLayerBefore(map, 'droneoptai-signal-gaps', 'droneoptai-trails-selected');
         // Keep the thin plan beneath the real GPS even after a style refresh.
         ensureLayerBefore(map, 'droneoptai-completed-plan', 'droneoptai-trails');
-        for (const id of ['droneoptai-planned-routes', 'droneoptai-trails', 'droneoptai-planned-routes-selected', 'droneoptai-trails-selected', 'droneoptai-completed-plan']) {
+        for (const id of ['droneoptai-planned-routes', 'droneoptai-trails', 'droneoptai-planned-routes-selected', 'droneoptai-trails-selected', 'droneoptai-completed-plan', 'droneoptai-signal-gaps']) {
           const visibility = pathScope !== 'none' ? 'visible' : 'none';
           if (map.getLayer(id) && (map.getLayoutProperty(id, 'visibility') ?? 'visible') !== visibility) {
             map.setLayoutProperty(id, 'visibility', visibility);
@@ -588,7 +617,7 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
     return () => {
       map.off('style.load', sync);
     };
-  }, [ready, hubs, drones, histories, plannedRoutes, arrivedMissionIds, selectedMissionId, pathScope]);
+  }, [ready, hubs, drones, histories, signalGaps, plannedRoutes, arrivedMissionIds, selectedMissionId, pathScope]);
   useEffect(() => {
     if (!ready || !mapRef.current) return;
     const map = mapRef.current;
@@ -707,6 +736,7 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
     for (const drone of drones) {
       const id = drone.missionId || drone.id;
       let moving = dronesRef.current.get(id);
+      const disconnected = isSignalDisconnected(drone);
       const reportedPoint = asPoint(drone.longitude, drone.latitude);
       // Keep the last recorded fix on connection loss, only while BE still
       // includes this mission. Never fabricate a position for an unseen drone.
@@ -738,17 +768,19 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
           segmentDurationMs: DEFAULT_GPS_CADENCE_MS,
           gpsCadenceMs: DEFAULT_GPS_CADENCE_MS,
           wasGroundStop: false,
+          wasDisconnected: disconnected,
         };
         dronesRef.current.set(id, moving);
       }
       const className = `live-geo-drone health-${drone.health.toLowerCase()} ${selectedMissionId === id ? 'selected' : ''}`;
       if (moving.element.className !== className) moving.element.className = className;
       const droneLabel = moving.element.querySelector('.live-geo-drone-label');
-      if (droneLabel && droneLabel.textContent !== drone.id) droneLabel.textContent = drone.id;
+      const label = disconnected ? `${drone.id} · Signal lost` : drone.id;
+      if (droneLabel && droneLabel.textContent !== label) droneLabel.textContent = label;
       syncPopup(moving.popup, drone.id, [
-        ['Mission', drone.missionId], ['Status', drone.health], ['Altitude', drone.altitudeM != null ? `${drone.altitudeM.toFixed(1)} m` : '—'],
+        ['Mission', drone.missionId], ['Status', disconnected ? 'Signal lost · Last known position' : drone.health], ['Altitude', drone.altitudeM != null ? `${drone.altitudeM.toFixed(1)} m` : '—'],
         ['Battery', drone.batteryVoltage != null ? `${drone.batteryVoltage.toFixed(2)} V` : '—'],
-        ['Updated', drone.lastUpdated ? new Date(drone.lastUpdated).toLocaleTimeString('en-GB') : '—'],
+        [disconnected ? 'Last GPS fix' : 'Updated', drone.lastUpdated ? new Date(drone.lastUpdated).toLocaleTimeString('en-GB') : '—'],
       ]);
       if (moving.popup.isOpen()) moving.popup.setLngLat(moving.marker.getLngLat());
       const parsedFixAt = drone.lastUpdated ? Date.parse(drone.lastUpdated) : NaN;
@@ -759,7 +791,8 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
       if (outOfOrder) continue;
       const gpsChanged = moving.position[0] !== pt[0] || moving.position[1] !== pt[1];
       const now = performance.now();
-      const groundStop = !reportedPoint || drone.failsafeStatus?.trim().toUpperCase() === 'DISCONNECTED' || (drone.speedKmh !== undefined && drone.speedKmh <= 0.5) ||
+      const justReconnected = moving.wasDisconnected && !disconnected;
+      const groundStop = !reportedPoint || disconnected || (drone.speedKmh !== undefined && drone.speedKmh <= 0.5) ||
         ['SCHEDULED', 'COMPLETED', 'FAILED'].includes((drone.missionStatusRaw ?? '').toUpperCase());
       if (gpsChanged) {
         const previous = moving.position;
@@ -779,7 +812,7 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
         moving.lastReceivedAt = now;
         moving.gpsCadenceMs = nextGpsCadence(moving.gpsCadenceMs, gapMs, moving.wasGroundStop);
         if (moving.pausedAt !== undefined) moving.pausedAt = now;
-        if (discontinuity || groundStop) {
+        if (discontinuity || groundStop || justReconnected) {
           // Genuine discontinuities or explicit stops use the BE location.
           // They are not predicted; no coasting past a landing or relay hub.
           moving.segmentFrom = pt;
@@ -816,6 +849,7 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
         moving.lastFixAt = fixAt;
       }
       moving.wasGroundStop = groundStop;
+      moving.wasDisconnected = disconnected;
     }
     for (const [id, moving] of dronesRef.current) {
       if (!active.has(id)) {
@@ -845,6 +879,14 @@ export const LiveMapTiler = forwardRef<LiveMapTilerHandle, Props>(function LiveM
         <option value="all">All flight paths</option>
       </select>
     </div>
+
+    {pathScope !== 'none' && Object.entries(signalGaps).some(([id, gaps]) => gaps.length && (pathScope === 'all' || id === selectedMissionId)) && (
+      <div className="live-geo-route-legend">
+        <span><i />Recorded GPS</span>
+        <span><i className="live-geo-route-dash" />Planned route</span>
+        <span><i className="live-geo-signal-gap-dash" />Signal gap · Path unknown</span>
+      </div>
+    )}
 
     {/* <div className="live-geo-hint">Scroll to zoom · Drag to pan · Right-drag to rotate / tilt</div> */}
   </div>;
