@@ -29,8 +29,8 @@ export function BackendPartsRequests() {
     {error&&!selected&&<p role="alert" className="p-3 text-sm text-red-500">{error}<button type="button" className="ml-2 underline" onClick={()=>{invalidateAdminReads();setVersion(v=>v+1);}}>Retry</button></p>}
     {notice&&<p role="status" className="p-3 text-sm text-emerald-600">{notice}</p>}
     <AdminTablePagination totalItems={requests.length} showPagination={!loading && !error}>{(start, end) => (
-<div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Request</TableHead><TableHead>Time</TableHead><TableHead>Component</TableHead><TableHead>Receiving Hub</TableHead><TableHead>Qty</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
-      {requests.slice(start, end).map(r=><TableRow key={r.id}><TableCell><strong>PR-{r.id}</strong></TableCell><TableCell className="whitespace-nowrap">{formatAdminDateTime(r.created_at)}</TableCell>
+<div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Time</TableHead><TableHead>Component</TableHead><TableHead>Receiving Hub</TableHead><TableHead>Qty</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
+      {requests.slice(start, end).map((r, index)=><TableRow key={r.id}><TableCell>{start + index + 1}</TableCell><TableCell className="whitespace-nowrap">{formatAdminDateTime(r.created_at)}</TableCell>
         <TableCell><strong>{r.part_name||`Category ${r.part_category_id}`}</strong><small>{r.drone_id||'—'}</small></TableCell>
         <TableCell>{hubName(r.hub_id)}</TableCell><TableCell>{r.quantity_needed}</TableCell><TableCell>{r.status.replaceAll('_',' ')}</TableCell>
         <TableCell><ActionButton variant="secondary" onClick={()=>{setSelected(r);setNote(r.admin_note||'');setError('');}}>View details</ActionButton></TableCell>
