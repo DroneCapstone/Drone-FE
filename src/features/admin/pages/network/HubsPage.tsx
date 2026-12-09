@@ -1,4 +1,3 @@
-import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
@@ -200,19 +199,18 @@ export function HubsPage() {
           placeholder="Search hub name, code, area or address…"
           filters={
             <AdminSelect value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Hub status filter">
-              <option value="all">All status</option>
+              <option value="all">All hub statuses</option>
               <option value="ACTIVE">Active</option>
               <option value="INACTIVE">Inactive</option>
             </AdminSelect>
           }
           meta={`${visible.length} of ${hubs.length} hubs`}
         />
-        <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, status])}>{(start, end) => (
-<div className="table-wrap">
+        <div className="table-wrap">
           <OperatorTable className="admin-pinned-actions">
-            <TableHeader><TableRow><TableHead>Hub</TableHead><TableHead>Area</TableHead><TableHead>Status</TableHead><TableHead>Drones</TableHead><TableHead>Batteries</TableHead><TableHead>Technicians</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Hub</TableHead><TableHead>Area</TableHead><TableHead>Hub status</TableHead><TableHead>Drones</TableHead><TableHead>Batteries</TableHead><TableHead>Technicians</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
             <TableBody>
-              {visible.slice(start, end).map((hub) => (
+              {visible.map((hub) => (
                 <TableRow key={hub.id}>
                   <TableCell><strong>{hub.name}</strong><small>{hub.code}</small></TableCell>
                   <TableCell><strong>{hub.area}</strong><small>{hub.address}</small></TableCell>
@@ -232,7 +230,6 @@ export function HubsPage() {
             </TableBody>
           </OperatorTable>
         </div>
-)}</AdminTablePagination>
       </OperatorPanel>
       </>}
 
@@ -265,7 +262,7 @@ export function HubsPage() {
                 <label><span>Hub name</span><input required value={newHub.name} onChange={(event) => setNewHub((current) => ({ ...current, name: event.target.value }))} /></label>
                 <label><span>Hub code</span><input required value={newHub.code} onChange={(event) => setNewHub((current) => ({ ...current, code: event.target.value }))} /></label>
                 <label><span>Area (optional)</span><input value={newHub.area} onChange={(event) => setNewHub((current) => ({ ...current, area: event.target.value }))} /></label>
-                <label><span>Status</span><AdminSelect value={newHub.status} onChange={(event) => setNewHub((current) => ({ ...current, status: event.target.value as HubCreateApi['status'] }))}><option value="Active">Active</option><option value="Inactive">Inactive</option></AdminSelect></label>
+                <label><span>Hub status</span><AdminSelect value={newHub.status} onChange={(event) => setNewHub((current) => ({ ...current, status: event.target.value as HubCreateApi['status'] }))}><option value="Active">Active</option><option value="Inactive">Inactive</option></AdminSelect></label>
                 <label className="sm:col-span-2"><span>Address</span><input required value={newHub.address} onChange={(event) => setNewHub((current) => ({ ...current, address: event.target.value }))} /></label>
                 <label><span>Latitude</span><input required type="number" min={-90} max={90} step="any" value={newHub.latitude} onChange={(event) => setNewHub((current) => ({ ...current, latitude: event.target.value }))} /></label>
                 <label><span>Longitude</span><input required type="number" min={-180} max={180} step="any" value={newHub.longitude} onChange={(event) => setNewHub((current) => ({ ...current, longitude: event.target.value }))} /></label>
@@ -293,7 +290,7 @@ export function HubsPage() {
                 <label><span>Hub name</span><input required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
                 <label><span>Hub code</span><input required value={editing.code} onChange={(e) => setEditing({ ...editing, code: e.target.value })} /></label>
                 <label><span>Area</span><input required value={editing.area} onChange={(e) => setEditing({ ...editing, area: e.target.value })} /></label>
-                <label><span>Status</span><AdminSelect value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as AdminHub["status"] })}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></AdminSelect></label>
+                <label><span>Hub status</span><AdminSelect value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as AdminHub["status"] })}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></AdminSelect></label>
                 <label className="sm:col-span-2"><span>Address</span><input required value={editing.address} onChange={(e) => setEditing({ ...editing, address: e.target.value })} /></label>
                 <label><span>Latitude</span><input required type="number" min={-90} max={90} step="any" value={editing.latitude} onChange={(e) => setEditing({ ...editing, latitude: Number(e.target.value) })} /></label>
                 <label><span>Longitude</span><input required type="number" min={-180} max={180} step="any" value={editing.longitude} onChange={(e) => setEditing({ ...editing, longitude: Number(e.target.value) })} /></label>

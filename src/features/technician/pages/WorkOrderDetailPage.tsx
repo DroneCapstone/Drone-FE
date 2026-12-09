@@ -96,6 +96,17 @@ function normalizeDroneModel(value: string): string {
 
 }
 
+// Restore the original general checklist, independently of the selected defect.
+const generalInspectionItems = [
+  "Inspect drone body and frame",
+  "Inspect propellers and motors",
+  "Check landing gear and mounting points",
+  "Inspect battery and electrical connections",
+  "Check sensors and GPS condition",
+  "Check antenna and communication system",
+  "Review system warnings and perform safe diagnostics",
+] as const;
+
 // The API currently exposes start/completion, not a verified draft endpoint.
 // Keep unfinished input on this browser without changing Current status or inventory.
 type WorkOrderDraft = {
@@ -103,6 +114,7 @@ type WorkOrderDraft = {
   proofImage: string;
   partsProofImage: string;
   checkedItems: string[];
+  generalCheckedItems: string[];
   diagnosis: string;
   correctiveAction: string;
   droneStatus: WorkOrderResultingDroneStatus;
@@ -117,6 +129,7 @@ function emptyWorkOrderDraft(): WorkOrderDraft {
     proofImage: "",
     partsProofImage: "",
     checkedItems: [],
+    generalCheckedItems: [],
     diagnosis: "",
     correctiveAction: "",
     droneStatus: "Maintenance",
@@ -143,6 +156,10 @@ function readWorkOrderDraft(key: string | null): WorkOrderDraft {
       checkedItems: Array.isArray(row.checkedItems)
         ? checklistFor(defectType).map(item => item.item).filter(item => (row.checkedItems as unknown[]).includes(item))
         : [],
+      // Also recover matching items from drafts created by the original general checklist.
+      generalCheckedItems: generalInspectionItems.filter(item =>
+        (Array.isArray(row.generalCheckedItems) ? row.generalCheckedItems :
+          Array.isArray(row.checkedItems) ? row.checkedItems : []).includes(item)),
       diagnosis: typeof row.diagnosis === "string" ? row.diagnosis : "",
       correctiveAction: typeof row.correctiveAction === "string" ? row.correctiveAction : "",
       droneStatus: row.droneStatus === "Available" || row.droneStatus === "Retired"
@@ -248,6 +265,8 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
   const [partsProofBusy, setPartsProofBusy] = useState(false);
   const inspectionItems = checklistFor(defectType).map(item => item.item);
   const [checkedItems, setCheckedItems] = useState<string[]>(initialDraft.checkedItems);
+  const [generalCheckedItems, setGeneralCheckedItems] = useState<string[]>(initialDraft.generalCheckedItems);
+  const generalInspectionCompleted = generalInspectionItems.every(item => generalCheckedItems.includes(item));
   const [diagnosis, setDiagnosis] = useState(initialDraft.diagnosis);
   const [correctiveAction, setCorrectiveAction] = useState(initialDraft.correctiveAction);
   const [droneStatus, setDroneStatus] = useState<WorkOrderResultingDroneStatus>(initialDraft.droneStatus);
@@ -281,7 +300,7 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
       return;
     }
     const draft: WorkOrderDraft = {
-      defectType, proofImage, partsProofImage, checkedItems, diagnosis, correctiveAction, droneStatus, correctiveActionMode,
+      defectType, proofImage, partsProofImage, checkedItems, generalCheckedItems, diagnosis, correctiveAction, droneStatus, correctiveActionMode,
       replacementInventoryId, replacementQuantity,
     };
     try {
@@ -292,7 +311,7 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
       setDraftSaved(false);
       setDraftSaveError(true);
     }
-  }, [draftStorageKey, order, workOrderStatus, defectType, proofImage, partsProofImage, checkedItems, diagnosis, correctiveAction,
+  }, [draftStorageKey, order, workOrderStatus, defectType, proofImage, partsProofImage, checkedItems, generalCheckedItems, diagnosis, correctiveAction,
     droneStatus, correctiveActionMode, replacementInventoryId, replacementQuantity]);
 
   const partDetails = useQueries({
@@ -401,10 +420,17 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
       startLock.current = false;
     }
   };
+  const toggleGeneralInspection = (item: string) => {
+    if (workOrderStatus === "Completed" || isCompleting) return;
+    setGeneralCheckedItems(current => current.includes(item)
+      ? current.filter(value => value !== item)
+      : [...current, item]);
+    if (workOrderStatus === "Pending") void startWorkOrder();
+  };
   const toggleInspection = (
     item: string,
   ) => {
-    if (workOrderStatus === "Completed" || isCompleting) return;
+    if (workOrderStatus === "Completed" || isCompleting || !generalInspectionCompleted) return;
     setCheckedItems((current) =>
       current.includes(item)
         ? current.filter(
@@ -420,7 +446,8 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
       void startWorkOrder();
     }
   };
-  const allInspectionCompleted = Boolean(defectType) && inspectionItems.length > 0 && inspectionItems.every(item => checkedItems.includes(item));
+  const defectInspectionCompleted = Boolean(defectType) && inspectionItems.length > 0 && inspectionItems.every(item => checkedItems.includes(item));
+  const allInspectionCompleted = generalInspectionCompleted && defectInspectionCompleted;
   // Preserve confirmed inventory usage in the Work Order action, even if
   // the free-text field is edited after the stock deduction.
   const actionTakenForServer = [
@@ -518,7 +545,10 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
           ...(diagnosis.trim() ? { diagnosis: diagnosis.trim() } : {}),
           resulting_drone_status: droneStatus,
           defect_type: defectType,
-          inspection_items: checklistFor(defectType, checkedItems),
+          inspection_items: [
+            ...generalInspectionItems.map(item => ({ item, checked: generalCheckedItems.includes(item) })),
+            ...checklistFor(defectType, checkedItems),
+          ],
           ...(proofImage ? { proof_image_url: proofImage } : {}),
           ...(partsProofImage ? { parts_replaced_proof_url: partsProofImage } : {}),
         },
@@ -651,7 +681,7 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
       <div className="grid gap-5 xl:grid-cols-[1fr_330px]">
         {/* Main */}
         <div className="space-y-5">
-          {/* Inspection */}
+          {/* General inspection followed by defect-specific inspection */}
           <Section
             icon={ClipboardCheck}
             title="Inspection"
@@ -666,10 +696,34 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
                 </p>
               </div>
             )}
+            <div className="mb-5">
+              <h3 className="mb-1 text-[14px] font-semibold text-[var(--tech-text)]">1. General inspection</h3>
+              
+              {generalInspectionItems.map(item => (
+                <InspectionItem key={item} label={item}
+                  checked={generalCheckedItems.includes(item)}
+                  disabled={workOrderStatus === "Completed" || isCompleting}
+                  onClick={() => toggleGeneralInspection(item)} />
+              ))}
+              <div className="mt-3 flex justify-between text-[13px] text-[var(--tech-muted)]">
+                <span>General inspection progress</span>
+                <span>{generalCheckedItems.length}/{generalInspectionItems.length}</span>
+              </div>
+              <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--tech-border)]">
+                <div className="h-full rounded-full bg-orange-500 transition-all duration-200"
+                  style={{ width: `${generalCheckedItems.length / generalInspectionItems.length * 100}%` }} />
+              </div>
+            </div>
+            <div className="mb-3 border-t border-[var(--tech-border)] pt-4">
+              <h3 className="text-[14px] font-semibold text-[var(--tech-text)]">2. Defect-specific inspection</h3>
+              {!generalInspectionCompleted && workOrderStatus !== "Completed" && (
+                <p className="mt-1 text-[12px] text-[var(--tech-muted)]">Complete the general inspection to select a defect type and continue.</p>
+              )}
+            </div>
             <label className="mb-3 block text-[13px] font-medium text-[var(--tech-text)]">
               Defect type <span className="text-orange-500">*</span>
               <select className="tech-control mt-1 h-10 w-full px-3" value={defectType}
-                disabled={workOrderStatus === "Completed" || isCompleting}
+                disabled={workOrderStatus === "Completed" || isCompleting || !generalInspectionCompleted}
                 onChange={event => {
                   const next = event.target.value;
                   if (!isDefectType(next) && next !== "") return;
@@ -685,12 +739,13 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
                 {Object.entries(defectTemplates).map(([value, template]) => <option key={value} value={value}>{template.label}</option>)}
               </select>
             </label>
-            {!defectType && <p className="mb-3 text-[12px] text-[var(--tech-muted)]">Select a defect type to load its inspection checklist.</p>}
+            {generalInspectionCompleted && !defectType && <p className="mb-3 text-[12px] text-[var(--tech-muted)]">Select a defect type to load its inspection checklist.</p>}
             {inspectionItems.map(
               (item) => (
                 <div key={item}>
                   <InspectionItem
                     label={item}
+                    disabled={workOrderStatus === "Completed" || isCompleting || !generalInspectionCompleted}
                     checked={checkedItems.includes(
                       item,
                     )}
@@ -705,7 +760,7 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
             )}
             <div className="mt-3 flex justify-between text-[13px] text-[var(--tech-muted)]">
               <span>
-                Inspection progress
+                Defect inspection progress
               </span>
               <span>
                 {
@@ -977,10 +1032,12 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
                   completed
                 />
                 <TimelineItem
-                  label="Inspection"
-                  completed={
-                    allInspectionCompleted
-                  }
+                  label="General inspection"
+                  completed={generalInspectionCompleted}
+                />
+                <TimelineItem
+                  label="Defect-specific inspection"
+                  completed={allInspectionCompleted}
                 />
                 <TimelineItem
                   label="Diagnosis"
@@ -1022,9 +1079,8 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
                       incomplete
                     </p>
                     <p className="mt-1 text-[13px] leading-4 text-[var(--tech-muted)]">
-                      Complete the
-                      inspection and
-                      corrective action
+                      Complete the general and defect-specific
+                      inspections and corrective action
                       before closing this
                       work order. Diagnosis
                       is optional. The Work
@@ -1040,7 +1096,7 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
         <DefectTypeChangeDialog
           onCancel={() => setPendingDefectType(null)}
           onConfirm={() => {
-            if (workOrderStatus !== "Completed" && !isCompleting) {
+            if (workOrderStatus !== "Completed" && !isCompleting && generalInspectionCompleted) {
               setDefectType(pendingDefectType);
               setCheckedItems([]);
             }
@@ -1059,7 +1115,7 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
           status: workOrderStatus,
           diagnosis,
           correctiveAction,
-          completedInspectionItems: checkedItems,
+          completedInspectionItems: [...generalCheckedItems, ...checkedItems],
         }}
       />
     </TechnicianPageShell>
@@ -1104,7 +1160,7 @@ function DefectTypeChangeDialog({ onCancel, onConfirm }: {
       </div>
       <div className="px-5 py-4">
         <p id="change-defect-type-description" className="text-[13px] leading-5 text-[var(--tech-text-secondary)]">
-          Changing the defect type will reset all checked inspection items. Other work order information will remain unchanged.
+          Changing the defect type will reset only the defect-specific inspection items. General inspection and other work order information will remain unchanged.
         </p>
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--tech-border)] px-5 py-4">
@@ -1155,18 +1211,22 @@ function InspectionItem({
   label,
   checked,
   onClick,
+  disabled = false,
 
 }: {
   label: string;
   checked: boolean;
   onClick: () => void;
+  disabled?: boolean;
 
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="mb-2 flex h-10 w-full items-center justify-between rounded-md border border-[var(--tech-border)] bg-[var(--tech-surface-2)] px-3 text-left transition-colors hover:border-orange-500/40"
+      disabled={disabled}
+      aria-pressed={checked}
+      className="mb-2 flex h-10 w-full items-center justify-between rounded-md border border-[var(--tech-border)] bg-[var(--tech-surface-2)] px-3 text-left transition-colors hover:border-orange-500/40 disabled:cursor-not-allowed disabled:opacity-60"
     >
       <span className="text-[14px] text-[var(--tech-text-secondary)]">
         {label}

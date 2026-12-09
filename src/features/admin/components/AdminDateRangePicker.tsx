@@ -11,6 +11,7 @@ interface AdminDateRangePickerProps {
   onChange: (from: string, to: string) => void;
   label: string;
   max?: string;
+  placeholder?: string;
 }
 
 // Parse calendar days in local time, not UTC. API filters remain YYYY-MM-DD.
@@ -36,14 +37,14 @@ function getRange(from: string, to: string): DateRange | undefined {
   return { from: start, to: end };
 }
 
-function rangeLabel(range: DateRange | undefined) {
-  if (!range?.from && !range?.to) return 'Select date range';
+function rangeLabel(range: DateRange | undefined, placeholder = 'Select date range') {
+  if (!range?.from && !range?.to) return placeholder;
   if (!range.from) return `Until ${formatDate(range.to!)}`;
   if (!range.to) return `From ${formatDate(range.from)}`;
   return `${formatDate(range.from)} – ${formatDate(range.to)}`;
 }
 
-export function AdminDateRangePicker({ from, to, onChange, label, max }: AdminDateRangePickerProps) {
+export function AdminDateRangePicker({ from, to, onChange, label, max, placeholder }: AdminDateRangePickerProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>(() => getRange(from, to));
   const [month, setMonth] = useState(() => parseCalendarDate(from) ?? parseCalendarDate(to) ?? new Date());
@@ -63,9 +64,9 @@ export function AdminDateRangePicker({ from, to, onChange, label, max }: AdminDa
   return (
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="admin-date-range-trigger" aria-label={`${label}: ${rangeLabel(committed)}`}>
+        <button type="button" className="admin-date-range-trigger" aria-label={`${label}: ${rangeLabel(committed, placeholder)}`}>
           <CalendarDays size={16} aria-hidden="true" />
-          <span className={!from && !to ? 'admin-date-range-placeholder' : undefined}>{rangeLabel(committed)}</span>
+          <span className={!from && !to ? 'admin-date-range-placeholder' : undefined}>{rangeLabel(committed, placeholder)}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="admin-date-range-popover" aria-label={label} data-range-complete={!!draft?.from && !!draft.to && draft.from < draft.to}>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, ZoomIn } from "lucide-react";
-import { FullImage, readFile } from "./TechnicianProofImage";
+import { FullImage, ProofCameraButton, readFile } from "./TechnicianProofImage";
 
 export function WorkOrderProofField({ label, value, onChange, disabled, onBusyChange }: {
   label: string; value: string; onChange: (url: string) => void;
@@ -31,10 +31,10 @@ export function WorkOrderProofField({ label, value, onChange, disabled, onBusyCh
       </button>
       {!disabled && <button type="button" disabled={busy} onClick={() => { sequence.current++; onChange(""); setError(""); }} className="mt-2 text-[12px] text-orange-500 disabled:opacity-50">Remove</button>}
     </div>}
-    {!disabled && <label className={`flex flex-col items-center gap-2 rounded-md border border-dashed border-[var(--tech-border)] p-4 text-center text-[13px] text-[var(--tech-text-secondary)] ${busy ? "opacity-60" : "cursor-pointer hover:border-orange-500"}`}>
+    {!disabled && <div className="flex gap-2"><label className={`flex min-w-0 flex-1 flex-col items-center gap-2 rounded-md border border-dashed border-[var(--tech-border)] p-4 text-center text-[13px] text-[var(--tech-text-secondary)] ${busy ? "opacity-60" : "cursor-pointer hover:border-orange-500"}`}>
       <ImagePlus size={20} className="text-orange-500"/><span>{busy ? "Optimizing image..." : value ? "Replace image" : "Choose image"}</span><span className="text-[11px] text-[var(--tech-muted)]">JPG, PNG, WebP · Up to 10 MB</span>
       <input aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || disabled} className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void select(file); }}/>
-    </label>}
+    </label><ProofCameraButton label={label} disabled={busy || disabled} onCapture={file => { void select(file); }} /></div>}
     {error && <p role="alert" className="text-[12px] text-red-500">{error}</p>}
     {expanded && value && <FullImage url={value} label={label} close={() => setExpanded(false)}/>}
   </div>;
