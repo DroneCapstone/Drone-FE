@@ -3,7 +3,7 @@ import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useMemo, useState } from 'react';
-import { Archive, BatteryCharging, CircleCheck, ClipboardCheck } from 'lucide-react';
+import { Archive, BatteryCharging, BatteryMedium, CircleCheck, ClipboardCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { AdminSummaryCard } from '../../components/AdminSummaryCard';
@@ -11,6 +11,9 @@ import { OperatorPanel } from '../../../operator/components/OperatorPanel';
 import { AdminPageShell } from '../../components/AdminPageShell';
 import { AdminToolbar } from '../../components/AdminToolbar';
 import { adminOperationsApi, apiError, type BatteryApi, type HubApi } from '../../api/adminOperationsApi';
+
+const statusKey = (status: string) => status.trim().toUpperCase().replace(/[\s-]+/g, '_');
+const inUseStatuses = ['IN_USE', 'INUSE', 'INSTALLED', 'TESTING', 'IN_USE_FOR_TEST', 'TEST_IN_USE', 'USED_FOR_TEST'];
 
 /** BE-provided battery status is displayed as-is; no invented verification or retirement state. */
 export function BatteriesPage() {
@@ -25,7 +28,9 @@ export function BatteriesPage() {
     setLoading(true);
     try {
       const [bs, hs] = await Promise.all([adminOperationsApi.batteries(), adminOperationsApi.hubs()]);
-      setBatteries(bs.filter((b) => b.current_hub_id != null)); setHubs(hs); setError('');
+      // Installed batteries can have no current hub while their drone is in flight.
+      const assigned = bs.filter((b) => b.current_hub_id != null || b.drone_id != null);
+      setBatteries([...new Map(assigned.map((b) => [b.id, b])).values()]); setHubs(hs); setError('');
     } catch (cause) { setError(apiError(cause)); }
     finally { setLoading(false); }
   }
@@ -40,15 +45,20 @@ export function BatteriesPage() {
   ), [batteries, hubs, query, operational, lifecycle]);
   const operationalValues = [...new Set(batteries.map(operationalOf))].sort();
   const lifecycleValues = [...new Set(batteries.map(lifecycleOf))].sort();
+  const isReplaced = (b: BatteryApi) => statusKey(lifecycleOf(b)) === 'REPLACED';
+  const countOperational = (keys: string[]) => loading || error ? '—' : batteries.filter((b) =>
+    !isReplaced(b) && keys.includes(statusKey(operationalOf(b))),
+  ).length;
 
-  return <AdminPageShell title="Batteries" description="Monitor batteries assigned to Hubs and their operational status." actions={<Link className="button button-secondary" to="/admin/replacement/new-batteries">New batteries</Link>}>
+  return <AdminPageShell title="Batteries" description="Monitor batteries assigned to Hubs or drones and their operational status." actions={<Link className="button button-secondary" to="/admin/replacement/new-batteries">New batteries</Link>}>
     {error && <p role="alert" className="mb-3 text-sm text-red-500">{error} <button className="text-button" type="button" onClick={() => { invalidateAdminReads(); void refresh(); }}>Retry</button></p>}
     {loading && <OperatorLoadingState label="Loading batteries…" />}
-    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <AdminSummaryCard label="Assigned batteries" value={batteries.length} note="Assigned to Hubs" icon={BatteryCharging} />
-      <AdminSummaryCard label="Ready" value={batteries.filter((b) => operationalOf(b).toUpperCase() === 'READY').length} note="Ready for use" icon={CircleCheck} />
-      <AdminSummaryCard label="Maintenance / charging" value={batteries.filter((b) => ['MAINTENANCE', 'CHARGING'].includes(operationalOf(b).toUpperCase())).length} note="Operational status" icon={ClipboardCheck} />
-      <AdminSummaryCard label="Replaced" value={batteries.filter((b) => lifecycleOf(b).toUpperCase() === 'REPLACED').length} note="Retained in system history" icon={Archive} />
+    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <AdminSummaryCard label="Assigned batteries" value={loading || error ? '—' : batteries.length} note="Assigned to Hubs or drones" icon={BatteryCharging} />
+      <AdminSummaryCard label="Ready" value={countOperational(['READY', 'AVAILABLE'])} note="Ready for use" icon={CircleCheck} />
+      <AdminSummaryCard label="In Use" value={countOperational(inUseStatuses)} note="In use or installed" icon={BatteryMedium} />
+      <AdminSummaryCard label="Maintenance / charging" value={countOperational(['MAINTENANCE', 'CHARGING'])} note="Operational status" icon={ClipboardCheck} />
+      <AdminSummaryCard label="Replaced" value={loading || error ? '—' : batteries.filter(isReplaced).length} note="Retained in system history" icon={Archive} />
     </div>
     <OperatorPanel className="flush-panel">
       <AdminToolbar searchValue={query} onSearchChange={setQuery} placeholder="Search battery ID, model or Hub…" filters={<>

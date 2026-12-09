@@ -3,7 +3,7 @@ import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CircleCheck, Plane, RadioTower, Wrench } from 'lucide-react';
+import { Archive, CircleCheck, Plane, RadioTower, Wrench } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { ActionButton } from '../../../../components/ui/ActionButton';
@@ -13,11 +13,13 @@ import { AdminSummaryCard } from '../../components/AdminSummaryCard';
 import { OperatorPanel } from '../../../operator/components/OperatorPanel';
 import { AdminPageShell } from '../../components/AdminPageShell';
 import { AdminToolbar } from '../../components/AdminToolbar';
-import { adminOperationsApi, apiError, type DroneApi, type DroneSummaryApi, type HubApi, type DroneCreateApi } from '../../api/adminOperationsApi';
+import { adminOperationsApi, apiError, type DroneApi, type HubApi, type DroneCreateApi } from '../../api/adminOperationsApi';
+
+const statusKey = (status: string) => status.trim().toUpperCase().replace(/[\s-]+/g, '_');
 
 const statusTone = (status: string): 'success' | 'info' | 'warning' | 'neutral' => {
-  const key = status.toUpperCase();
-  return key === 'AVAILABLE' ? 'success' : key === 'IN FLIGHT' || key === 'IN_FLIGHT' ? 'info' : key === 'MAINTENANCE' ? 'warning' : 'neutral';
+  const key = statusKey(status);
+  return key === 'AVAILABLE' ? 'success' : key === 'IN_FLIGHT' ? 'info' : key === 'MAINTENANCE' ? 'warning' : 'neutral';
 };
 
 type AddDroneDraft = {
@@ -32,7 +34,6 @@ const emptyAddDroneDraft: AddDroneDraft = {
 export function DronesPage() {
   const [drones, setDrones] = useState<DroneApi[]>([]);
   const [hubs, setHubs] = useState<HubApi[]>([]);
-  const [summary, setSummary] = useState<DroneSummaryApi | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -90,18 +91,20 @@ export function DronesPage() {
   async function refresh() {
     setLoading(true);
     try {
-      const [items, hs, kpis] = await Promise.all([adminOperationsApi.drones(), adminOperationsApi.hubs(), adminOperationsApi.droneSummary()]);
-      setDrones(items); setHubs(hs); setSummary(kpis); setError('');
+      const [items, hs] = await Promise.all([adminOperationsApi.drones(), adminOperationsApi.hubs()]);
+      // Use the same unfiltered registered fleet for the table and all KPI cards.
+      setDrones([...new Map(items.map((item) => [item.id, item])).values()]); setHubs(hs); setError('');
     } catch (cause) { setError(apiError(cause)); }
     finally { setLoading(false); }
   }
   useEffect(() => { void refresh(); }, []);
   const visible = useMemo(() => drones.filter((d) => {
     const matches = `${d.id} ${d.name} ${d.model}`.toLowerCase().includes(query.toLowerCase());
-    return matches && (status === 'all' || d.status.toUpperCase().replace(/ /g, '_') === status)
+    return matches && (status === 'all' || statusKey(d.status) === status)
       && (active === 'all' || d.admin_state.toUpperCase() === active)
       && (hub === 'all' || String(d.hub_id ?? '') === hub);
   }), [drones, query, status, active, hub]);
+  const countStatus = (key: string) => loading || error ? '—' : drones.filter((d) => statusKey(d.status) === key).length;
   const hubName = (drone: DroneApi) => drone.hub_name ?? hubs.find((item) => item.id === drone.hub_id)?.name ?? 'Not assigned';
 
   return <AdminPageShell title="Drones" description="Registered physical drones and their administrative availability."
@@ -109,11 +112,12 @@ export function DronesPage() {
     {error && <p role="alert" className="mb-3 text-sm text-red-500">{error} <button className="text-button" type="button" onClick={() => { invalidateAdminReads(); void refresh(); }}>Retry</button></p>}
     {loading && <OperatorLoadingState label="Loading drones…" />}
     {notice && <p role="status" className="mb-4 text-sm text-green-600">{notice}</p>}
-    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <AdminSummaryCard label="Total drones" value={summary?.total_drones ?? drones.length} note="Registered drones" icon={Plane} />
-      <AdminSummaryCard label="Available" value={summary?.available_drones ?? drones.filter((d) => d.status.toLowerCase() === 'available').length} note="Before mission eligibility" icon={CircleCheck} />
-      <AdminSummaryCard label="Maintenance" value={summary?.maintenance_drones ?? drones.filter((d) => d.status.toLowerCase() === 'maintenance').length} note="Unavailable for missions" icon={Wrench} />
-      <AdminSummaryCard label="In flight" value={summary?.in_flight_drones ?? drones.filter((d) => d.status.toLowerCase() === 'in flight').length} note="Cannot be deactivated" icon={RadioTower} />
+    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <AdminSummaryCard label="Total drones" value={loading || error ? '—' : drones.length} note="All registered drones, including retired" icon={Plane} />
+      <AdminSummaryCard label="Available" value={countStatus('AVAILABLE')} note="Before mission eligibility" icon={CircleCheck} />
+      <AdminSummaryCard label="Maintenance" value={countStatus('MAINTENANCE')} note="Unavailable for missions" icon={Wrench} />
+      <AdminSummaryCard label="In flight" value={countStatus('IN_FLIGHT')} note="Cannot be deactivated" icon={RadioTower} />
+      <AdminSummaryCard label="Retired" value={countStatus('RETIRED')} note="Retained in system history" icon={Archive} />
     </div>
     <OperatorPanel className="flush-panel">
       <AdminToolbar searchValue={query} onSearchChange={setQuery} placeholder="Search drone ID, name or model…" filters={<>

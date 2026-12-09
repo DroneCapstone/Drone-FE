@@ -24,7 +24,6 @@ const userTone = (user: AdminApiUser) => user.is_active ? 'success' : 'neutral';
 
 export function AdminUsersPage() {
   const [allUsers, setAllUsers] = useState<AdminApiUser[]>([]);
-  const [statusUsers, setStatusUsers] = useState<AdminApiUser[]>([]);
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('all');
   const [status, setStatus] = useState('all');
@@ -41,25 +40,29 @@ export function AdminUsersPage() {
   const hubState = useTechnicianHub(creatingTechnician, undefined, true, reload);
   const validHub = !creatingTechnician || canChooseTechnicianHub(hubState.data, hubId);
 
-  // Always load the full list for accurate KPI cards, plus a server-filtered list
-  // when the user selects Active/Inactive (GET ?is_active=true|false).
+  // Fetch both account states explicitly so inactive accounts remain in every total.
+  // Filtering the table must not change the system-wide KPI cards.
   useEffect(() => {
     let mounted = true;
     setLoading(true);
     setListError('');
-    const active = status === 'all' ? undefined : status === 'ACTIVE';
     Promise.all([
-      adminUsersApi.listUsers(),
-      active === undefined ? Promise.resolve(null) : adminUsersApi.listUsers(active),
-    ]).then(([all, filtered]) => {
+      adminUsersApi.listUsers(true),
+      adminUsersApi.listUsers(false),
+    ]).then(([activeUsers, inactiveUsers]) => {
       if (!mounted) return;
-      setAllUsers(all);
-      setStatusUsers(filtered ?? all);
+      const byId = new Map<string, AdminApiUser>();
+      for (const user of [...activeUsers, ...inactiveUsers]) byId.set(user.id, user);
+      setAllUsers([...byId.values()]);
     }).catch((error: unknown) => {
       if (mounted) setListError(apiErrorText(error));
     }).finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
-  }, [status, reload]);
+  }, [reload]);
+
+  const statusUsers = useMemo(() => allUsers.filter((user) =>
+    status === 'all' || user.is_active === (status === 'ACTIVE'),
+  ), [allUsers, status]);
 
   const visible = useMemo(() => statusUsers.filter((user) =>
     `${user.full_name} ${user.email}`.toLowerCase().includes(query.trim().toLowerCase()) &&
