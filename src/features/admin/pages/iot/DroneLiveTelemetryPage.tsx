@@ -130,12 +130,17 @@ export function DroneLiveTelemetryPage() {
 
   useEffect(() => {
     if (!selectedId) return;
-    let ctrl = new AbortController();
+    const ctrl = new AbortController();
+    let inFlight = false;
+    // Never abort an in-flight request from the next tick: slow responses (proxy) would never complete.
+    // Skip the tick instead, and only abort on unmount / drone change.
     const tick = () => {
-      ctrl.abort(); ctrl = new AbortController();
+      if (inFlight || ctrl.signal.aborted) return;
+      inFlight = true;
       adminIotApi.drone(selectedId, ctrl.signal)
-        .then((d) => { setLive(d); setError(''); })
-        .catch((cause) => { if (!ctrl.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); });
+        .then((d) => { if (!ctrl.signal.aborted) { setLive(d); setError(''); } })
+        .catch((cause) => { if (!ctrl.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); })
+        .finally(() => { inFlight = false; });
     };
     tick();
     const timer = window.setInterval(tick, LIVE_POLL_MS);
@@ -144,10 +149,15 @@ export function DroneLiveTelemetryPage() {
 
   useEffect(() => {
     if (!selectedId) return;
-    let ctrl = new AbortController();
+    const ctrl = new AbortController();
+    let inFlight = false;
     const tick = () => {
-      ctrl.abort(); ctrl = new AbortController();
-      adminIotApi.history(selectedId, HISTORY_MINUTES, ctrl.signal).then(setHistory).catch(() => { /* live panel shows errors */ });
+      if (inFlight || ctrl.signal.aborted) return;
+      inFlight = true;
+      adminIotApi.history(selectedId, HISTORY_MINUTES, ctrl.signal)
+        .then((items) => { if (!ctrl.signal.aborted) setHistory(items); })
+        .catch(() => { /* live panel shows errors */ })
+        .finally(() => { inFlight = false; });
     };
     tick();
     const timer = window.setInterval(tick, HISTORY_POLL_MS);
