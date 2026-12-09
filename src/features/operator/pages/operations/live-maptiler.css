@@ -90,6 +90,3 @@
 @media (prefers-reduced-motion: reduce) {
   .live-geo-shell .live-geo-drone.health-critical .live-geo-drone-symbol { animation: none; }
 }
-
-/* Reconnected GPS endpoints are separated by a missing-signal interval. */
-.live-geo-route-legend i.live-geo-signal-gap-dash { border-top: 3px dotted #ef4444; }
