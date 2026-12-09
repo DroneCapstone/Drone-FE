@@ -35,7 +35,7 @@ export function RefundsPage() {
   const hasFilters = query.trim().length > 0 || status !== 'all';
   const visible = useMemo(() => items.filter(row =>
     (status === 'all' || status === statusOf(row)) && adminResourceJson(row).toLowerCase().includes(query.trim().toLowerCase())), [items, query, status]);
-  return <AdminPageShell title="Refunds" description="Track refund requests and their processing status. Final settlement is confirmed by the payment provider.">
+  return <AdminPageShell title="Refunds" description="Track refund requests and their processing status. Pending refunds have not been confirmed as settled; bank transfers may take 1–3 days.">
     {loading && <OperatorLoadingState label="Loading refunds…" />}
     {error && <p role="alert" className="mb-3 text-sm text-red-500">{error} <button type="button" className="text-button" onClick={() => { invalidateAdminReads(); void refresh(); }}>Retry</button></p>}
     {!loading && !error && <OperatorPanel className="flush-panel">
