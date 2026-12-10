@@ -24,7 +24,7 @@ export function WorkOrderProofField({ label, value, onChange, disabled, onBusyCh
     }
   }
   return <div className="min-w-0 space-y-2">
-    <p className="text-[13px] font-medium text-[var(--tech-text)]">{label} <span className="font-normal text-[var(--tech-muted)]">(optional)</span></p>
+    <p className="text-[13px] font-medium text-[var(--tech-text)]">{label} <span className="font-normal text-[var(--tech-muted)]"></span></p>
     {value && <div className="rounded-md border border-[var(--tech-border)] p-2">
       <button type="button" onClick={() => setExpanded(true)} aria-label={`View ${label}`} className="relative block w-full rounded-md bg-[var(--tech-surface-2)]">
         <img src={value} alt={label} className="h-36 w-full object-contain"/><ZoomIn size={16} className="absolute bottom-2 right-2 text-orange-500"/>

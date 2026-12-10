@@ -6,7 +6,6 @@ import {
   Check,
   ClipboardCheck,
   TriangleAlert,
-  UserRound,
   Wrench,
   X,
 
@@ -603,7 +602,7 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
   return (
     <TechnicianPageShell
       title={order.id}
-      description={`${order.drone} · ${order.title}`}
+      description={order.title}
       action={
         <Button
           type="button"
@@ -665,19 +664,6 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
             : "Draft saved on this device"}
         </p>
       )}
-      {/* Overview */}
-      <div className="mb-5 grid gap-4 md:grid-cols-2">
-        <OverviewCard
-          icon={ClipboardCheck}
-          label="Status"
-          value={workOrderStatus}
-        />
-        <OverviewCard
-          icon={UserRound}
-          label="Assigned technician"
-          value={order.assignedTo}
-        />
-      </div>
       <div className="grid gap-5 xl:grid-cols-[1fr_330px]">
         {/* Main */}
         <div className="space-y-5">
@@ -950,7 +936,7 @@ function WorkOrderDetailContent({ workOrderQuery, draftStorageKey }: {
               <WorkOrderProofField label="Parts replacement proof" value={partsProofImage} onChange={setPartsProofImage}
                 disabled={workOrderStatus === "Completed" || isCompleting} onBusyChange={setPartsProofBusy} />
             </div>
-            <p className="mt-3 text-[12px] text-[var(--tech-muted)]">Images are optimized automatically before upload. They are saved with the completed inspection.</p>
+            
           </Section>
           {/* Update Drone Status */}
           <Section
@@ -1243,37 +1229,6 @@ function InspectionItem({
         )}
       </span>
     </button>
-  );
-
-}
-
-function OverviewCard({
-  icon: Icon,
-  label,
-  value,
-
-}: {
-  icon: typeof Wrench;
-  label: string;
-  value: string;
-
-}) {
-  return (
-    <Card className="rounded-lg border border-[var(--tech-border)] bg-[var(--tech-surface)] shadow-none">
-      <CardContent className="flex items-center gap-4 p-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-orange-500/10 text-orange-500">
-          <Icon size={16} />
-        </div>
-        <div>
-          <p className="text-[13px] text-[var(--tech-muted)]">
-            {label}
-          </p>
-          <p className="mt-1 text-[16px] font-semibold text-[var(--tech-text)]">
-            {value}
-          </p>
-        </div>
-      </CardContent>
-    </Card>
   );
 
 }
