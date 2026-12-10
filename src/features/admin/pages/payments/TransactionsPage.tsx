@@ -6,7 +6,7 @@ import { AdminDateRangePicker, calendarDateKey } from '../../components/AdminDat
 import { useSearchParams } from 'react-router-dom';
 import { adminDisplayText } from '../../utils/adminDisplayText';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CreditCard, CircleCheck, Clock3, CircleX } from 'lucide-react';
 import { ActionButton } from '../../../../components/ui/ActionButton';
 import { Dialog, DialogTitle } from '../../../../components/ui/Dialog';
@@ -38,7 +38,29 @@ const matchesPaidDate = (row: JsonRow, from: string, to: string) => {
   return Boolean(date && (!from || date >= from) && (!to || date <= to));
 };
 const statusTone = (row: JsonRow) => statusOf(row) === 'PAID' ? 'success' as const : statusOf(row) === 'FAILED' ? 'danger' as const : statusOf(row) === 'PENDING' ? 'warning' as const : 'neutral' as const;
-const canRefund = (row: JsonRow) => statusOf(row) === 'PAID' && orderOf(row) !== '—';
+// The BE is authoritative for eligibility and the amount still refundable.
+const refundableOf = (row: JsonRow) => amount(row, 'refundable_amount');
+const canRefund = (row: JsonRow) => {
+  const paid = amountOf(row);
+  const remaining = refundableOf(row);
+  return row.can_refund === true && statusOf(row) === 'PAID' && orderOf(row) !== '—' && paid !== null &&
+    remaining !== null && paid > 0 && remaining > 0 && remaining <= paid;
+};
+const refundUnavailableReason = (row: JsonRow) => {
+  const reason = field(row, 'refund_unavailable_reason');
+  return reason !== '—' ? reason : statusOf(row) === 'REFUNDED' ? 'Order has already been fully refunded.' : 'Refund eligibility or remaining balance is unavailable.';
+};
+const REFUND_PERCENTAGES = ['20', '50', '100'] as const;
+// Partial rates are based on the original payment (Customer policy).
+// Full refund always means the entire REMAINING refundable balance.
+function refundAmountFor(row: JsonRow, percentage: string): number | null {
+  if (!canRefund(row) || !REFUND_PERCENTAGES.some(value => value === percentage)) return null;
+  const paid = amountOf(row)!;
+  const remaining = refundableOf(row)!;
+  const value = percentage === '100' ? remaining : Math.round(paid * Number(percentage) / 100);
+  return Number.isSafeInteger(value) && value > 0 && value <= remaining ? value : null;
+}
+const defaultPartialPercentage = (row: JsonRow) => ['50', '20'].find(value => refundAmountFor(row, value) !== null) ?? '';
 const shortId = (id: string) => id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
 
 export function TransactionsPage() {
@@ -59,6 +81,11 @@ export function TransactionsPage() {
   const [selected, setSelected] = useState<JsonRow | null>(null);
   const [detail, setDetail] = useState<JsonRow | null>(null);
   const [reason, setReason] = useState('');
+  const [percentage, setPercentage] = useState('');
+  const submitting = useRef(false);
+  const refundAmount = selected ? refundAmountFor(selected, percentage) : null;
+  const refundType = percentage === '100' ? 'FULL' : percentage ? 'PARTIAL' : '';
+  const hasPreviousRefund = selected !== null && amountOf(selected) !== null && refundableOf(selected) !== null && refundableOf(selected)! < amountOf(selected)!;
   useEffect(() => { setQuery(initialQuery); setStatus('all'); setPaidFrom(''); setPaidTo(''); }, [initialQuery]);
 
   async function refresh() {
@@ -92,28 +119,52 @@ export function TransactionsPage() {
   const collected = settled.reduce((sum, row) => sum + (amountOf(row) ?? 0), 0);
 
   function beginRefund(row: JsonRow) {
-    if (!canRefund(row) || saving) return;
-    setSelected(row); setDetail(null); setReason(''); setRefundError(''); setNotice('');
+    if (!canRefund(row) || saving || submitting.current) return;
+    setSelected(row); setDetail(null); setReason(''); setPercentage(defaultPartialPercentage(row)); setRefundError(''); setNotice('');
   }
   async function refund() {
-    if (!selected || saving || !reason.trim() || !canRefund(selected)) return;
+    if (!selected || submitting.current || saving || !reason.trim() || refundAmount === null || !refundType) return;
     const orderId = orderOf(selected);
-    if (!(await confirmAction({ title: 'Confirm refund', message: `Submit a full refund for order ${orderId}? This action affects customer funds and cannot be undone here.`, confirmLabel: 'Confirm Refund' }))) return;
+    const submittedAmount = refundAmount;
+    const submittedReason = reason.trim();
+    const submittedType = refundType;
+    submitting.current = true;
     setSaving(true); setRefundError('');
     try {
-      const result = await adminOperationsApi.refundOrder(orderId, { reason: reason.trim() });
-      setSelected(null); setReason('');
-      setNotice(adminDisplayText(result?.message, `Refund request submitted for order ${orderId}.`));
+      // Bypass the normal 30-second payment cache before a financial mutation.
+      invalidateAdminReads('/payments/');
+      const latest = await adminOperationsApi.paymentStatus(orderId);
+      if (latest?.order_id !== orderId || typeof latest.can_refund !== 'boolean' || typeof latest.amount !== 'number' || typeof latest.refundable_amount !== 'number' || typeof latest.payment_status !== 'string') throw new Error('Unable to verify the current payment status. No refund was submitted.');
+      const freshRow: JsonRow = { ...selected, ...latest };
+      setItems(rows => rows.map(row => orderOf(row) === orderId ? { ...row, ...latest } : row));
+      setSelected(freshRow);
+      if (!canRefund(freshRow)) {
+        setRefundError(refundUnavailableReason(freshRow));
+        return;
+      }
+      if (amountOf(freshRow) !== amountOf(selected) || refundableOf(freshRow) !== refundableOf(selected) || refundAmountFor(freshRow, percentage) !== submittedAmount) {
+        if (refundAmountFor(freshRow, percentage) === null) setPercentage('');
+        setRefundError('The refundable balance has changed. Review the updated amount before confirming again.');
+        return;
+      }
+      if (!(await confirmAction({ title: 'Confirm refund', message: `Submit a ${submittedType === 'FULL' ? 'full' : 'partial'} refund of ${money(submittedAmount)} for order ${orderId}? This action affects customer funds and cannot be undone here.`, confirmLabel: 'Confirm Refund' }))) return;
+      // Always send the reviewed exact amount, including FULL. Never silently increase it.
+      const result = await adminOperationsApi.refundOrder(orderId, { amount: submittedAmount, refund_type: submittedType, reason: submittedReason });
+      setSelected(null); setReason(''); setPercentage('');
+      setNotice(`Refund request submitted${typeof result?.refund_amount === 'number' ? `: ${money(result.refund_amount)}` : ''} for order ${orderId}. Bank settlement may take 1–3 days.`);
+      // The write adapter also clears its shared cache: Refunds, Details and
+      // Financial Overview fetch fresh data when opened after this mutation.
+      invalidateAdminReads();
       await refresh();
     } catch (cause) { setRefundError(apiError(cause)); }
-    finally { setSaving(false); }
+    finally { submitting.current = false; setSaving(false); }
   }
 
   return <AdminPageShell title="Transactions">
     {notice && <p role="status" className="mb-3 text-sm text-green-600">{notice}</p>}
     {loading ? <OperatorLoadingState label="Loading transactions..." /> : error ?
       <OperatorPanel><div role="alert" className="flex flex-wrap items-center justify-center gap-3 p-6 text-sm text-red-500">{error}<ActionButton variant="secondary" onClick={() => { invalidateAdminReads(); void refresh(); }}>Retry</ActionButton></div></OperatorPanel> : <>
-    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
       <AdminSummaryCard label="Gross collected" value={knownAmount ? money(collected) : '—'} icon={CreditCard} />
       <AdminSummaryCard label="Paid" value={items.filter(row => statusOf(row) === 'PAID').length} icon={CircleCheck} />
       <AdminSummaryCard label="Pending" value={items.filter(row => statusOf(row) === 'PENDING').length} icon={Clock3} />
@@ -128,7 +179,7 @@ export function TransactionsPage() {
           <TableCell className="whitespace-nowrap">{money(amountOf(row))}</TableCell>
           <TableCell><StatusBadge tone={statusTone(row)}>{statusOf(row)}</StatusBadge></TableCell>
           <TableCell className="whitespace-nowrap">{paidAt(row)}</TableCell>
-          <TableCell>{canRefund(row) ? <ActionButton variant="secondary" disabled={saving} onClick={() => beginRefund(row)}>Refund</ActionButton> : <span aria-label="Refund unavailable">—</span>}</TableCell>
+          <TableCell>{canRefund(row) ? <ActionButton variant="secondary" disabled={saving} onClick={() => beginRefund(row)}>Refund</ActionButton> : <span title={refundUnavailableReason(row)} aria-label={`Refund unavailable: ${refundUnavailableReason(row)}`}>—</span>}</TableCell>
         </TableRow>)}
         {!visible.length && <TableRow><TableCell colSpan={6} className="p-5 text-center">{items.length === 0 ? 'No transactions yet.' : 'No transactions match your filters.'}</TableCell></TableRow>}
       </TableBody></OperatorTable></div>
@@ -144,6 +195,8 @@ export function TransactionsPage() {
             ['Customer', customerName(detail) || customerIdOf(detail)],
             ...(customerName(detail) && customerIdOf(detail) !== '—' ? [['Customer ID', customerIdOf(detail)]] : []),
             ['Amount', money(amountOf(detail))],
+            ...(refundableOf(detail) !== null ? [['Refundable amount', money(refundableOf(detail))]] : []),
+            ...(detail.can_refund === false && field(detail, 'refund_unavailable_reason') !== '—' ? [['Refund unavailable reason', field(detail, 'refund_unavailable_reason')]] : []),
             ['Created at', timestamp(detail, 'created_at')],
             ['Paid at', paidAt(detail)],
             ...(amount(detail, 'refund_amount') != null ? [['Refund amount', money(amount(detail, 'refund_amount'))]] : []),
@@ -152,16 +205,50 @@ export function TransactionsPage() {
           ].map(([label, value]) => <div key={label} className="grid grid-cols-[minmax(100px,1fr)_minmax(0,2fr)] gap-3 py-2"><dt className="text-muted-foreground">{label}</dt><dd className="break-words text-right font-medium">{value}</dd></div>)}
           <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Payment status</dt><dd><StatusBadge tone={statusTone(detail)}>{statusOf(detail)}</StatusBadge></dd></div>
         </dl>
-        <div className="form-actions mt-5"><ActionButton variant="secondary" onClick={() => setDetail(null)}>Close</ActionButton></div>
+        <div className="form-actions mt-5"><ActionButton variant="secondary" onClick={() => setDetail(null)}>Close</ActionButton>{canRefund(detail) && <ActionButton variant="secondary" disabled={saving} onClick={() => beginRefund(detail)}>Refund</ActionButton>}</div>
       </div></DialogContent>}
     </Dialog>
     <Dialog open={!!selected} onOpenChange={open => { if (!open && !saving) setSelected(null); }}>
       {selected && <DialogContent><div className="p-5">
         <DialogTitle className="text-lg font-semibold">Refund Order</DialogTitle>
-        <dl className="mt-4 space-y-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Order ID</dt><dd className="font-medium">{orderOf(selected)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment amount</dt><dd className="font-semibold">{money(amountOf(selected))}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Refund type</dt><dd>Full refund</dd></div></dl>
-        <label className="mt-4 block text-sm"><span>Reason for refund *</span><textarea rows={3} maxLength={500} className="mt-2 w-full rounded-md border border-border p-2" required value={reason} onChange={e => setReason(e.target.value)} /></label>
+        <dl className="mt-4 space-y-2 text-sm">
+          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Order ID</dt><dd className="font-medium">{orderOf(selected)}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment amount</dt><dd className="font-semibold">{money(amountOf(selected))}</dd></div>
+          {hasPreviousRefund && <>
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Previously refunded</dt><dd className="font-medium">{money(amountOf(selected)! - refundableOf(selected)!)}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Refundable amount</dt><dd className="font-medium">{money(refundableOf(selected))}</dd></div>
+          </>}
+        </dl>
+        <div className="mt-4 border-t border-border pt-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0 space-y-1.5">
+              <label htmlFor="refund-type" className="block text-sm">Refund type *</label>
+              <AdminSelect id="refund-type" aria-label="Refund type" required value={refundType} disabled={saving || !canRefund(selected)} onChange={e => { setPercentage(e.target.value === 'FULL' ? '100' : defaultPartialPercentage(selected)); setRefundError(''); }}>
+                <option value="">Select refund type</option>
+                <option value="FULL" disabled={refundAmountFor(selected, '100') === null}>Full refund</option>
+                <option value="PARTIAL" disabled={!defaultPartialPercentage(selected)}>Partial refund</option>
+              </AdminSelect>
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <label htmlFor="refund-percentage" className="block text-sm">Percentage *</label>
+              <AdminSelect id="refund-percentage" aria-label="Refund percentage" required value={percentage} disabled={saving || !canRefund(selected)} onChange={e => { setPercentage(e.target.value); setRefundError(''); }}>
+                <option value="">Select percentage</option>
+                {REFUND_PERCENTAGES.map(value => <option key={value} value={value} disabled={refundAmountFor(selected, value) === null}>{value}%</option>)}
+              </AdminSelect>
+            </div>
+          </div>
+          {hasPreviousRefund && <p className="mt-2 text-xs text-muted-foreground">20% and 50% are based on the original payment. 100% refunds the remaining balance.</p>}
+          <div className="mt-4 space-y-1.5">
+            <span className="block text-sm">Refund amount</span>
+            <div aria-live="polite" className="flex min-h-10 items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm" style={{ background: 'var(--surface-2, #f5f6f8)', color: 'var(--orange, #ea580c)' }}>
+              <span className="font-semibold tabular-nums">{refundAmount === null ? '—' : new Intl.NumberFormat('vi-VN').format(refundAmount)}</span><span>VND</span>
+            </div>
+          </div>
+          {!canRefund(selected) && !refundError && <p role="alert" className="mt-2 text-sm text-red-500">{refundUnavailableReason(selected)}</p>}
+        </div>
+        <label className="mt-4 block text-sm"><span>Reason for refund *</span><textarea rows={3} maxLength={500} className="mt-2 w-full rounded-md border border-border p-2" required disabled={saving} placeholder="Enter refund reason..." value={reason} onChange={e => setReason(e.target.value)} /></label>
         {refundError && <p role="alert" className="mt-2 text-sm text-red-500">{refundError}</p>}
-        <div className="form-actions mt-5"><ActionButton variant="secondary" disabled={saving} onClick={() => setSelected(null)}>Cancel</ActionButton><ActionButton variant="secondary" disabled={saving || !reason.trim()} onClick={() => void refund()}>{saving ? 'Submitting...' : 'Confirm Refund'}</ActionButton></div>
+        <div className="form-actions mt-5"><ActionButton variant="secondary" disabled={saving} onClick={() => setSelected(null)}>Cancel</ActionButton><ActionButton variant="secondary" disabled={saving || !reason.trim() || refundAmount === null} onClick={() => void refund()}>{saving ? 'Submitting...' : 'Confirm Refund'}</ActionButton></div>
       </div></DialogContent>}
     </Dialog>
   </AdminPageShell>;

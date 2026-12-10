@@ -6,6 +6,7 @@ import {
   Gauge,
   History,
   MapPinned,
+  Radio,
   ScrollText,
   Settings,
   UserRound,
@@ -43,6 +44,7 @@ export const adminNavigation: AdminNavigationItem[] = [
       { label: "New Batteries", path: "/admin/replacement/new-batteries" },
     ],
   },
+  { label: "Live Telemetry", path: "/admin/iot/live", icon: Radio },
   { label: "Users", path: "/admin/users", icon: Users },
   {
     label: "Operations", path: "/admin/operations/missions", icon: History,

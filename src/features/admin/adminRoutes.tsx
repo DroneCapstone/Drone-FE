@@ -37,6 +37,7 @@ const SystemLogsPage = lazyPage(() => import("./pages/system/SystemLogsPage"), "
 const ActivityLogPage = lazyPage(() => import("./pages/system/ActivityLogPage"), "ActivityLogPage");
 const AdminNotificationsPage = lazyPage(() => import("./pages/system/AdminNotificationsPage"), "AdminNotificationsPage");
 const AdminProfilePage = lazyPage(() => import("./pages/profile/AdminProfilePage"), "AdminProfilePage");
+const DroneLiveTelemetryPage = lazyPage(() => import("./pages/iot/DroneLiveTelemetryPage"), "DroneLiveTelemetryPage");
 
 /** Old links from Dashboard and Battery Detail keep their query parameters. */
 function LegacyReplacementRedirect({ to }: { to: string }) {
@@ -87,5 +88,6 @@ export const adminRoutes: RouteObject[] = [
   { path: "notifications", element: <AdminNotificationsPage /> },
   { path: "settings", element: <AdminSettingsPage /> },
   { path: "profile", element: <AdminProfilePage /> },
+  { path: "iot/live", element: <DroneLiveTelemetryPage /> },
   { path: "*", element: <Navigate to="/admin/dashboard" replace /> },
 ];
