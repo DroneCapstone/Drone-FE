@@ -25,8 +25,8 @@ export function useTransitMissionsQuery() {
       technicianQueryKeys.transit(),
     queryFn:
       refreshTransitMissionsFromApi,
-    // Poll /technician/fleet/incoming once every 30s while the page is active.
-    // A successful arrival confirmation invalidates the related caches.
+    // Poll /technician/fleet/incoming once every 7s while the page is active.
+    // Relay confirmation marks incoming stale without an immediate refetch.
     staleTime: 5_000,
     gcTime: 10 * 60_000,
     refetchInterval:
@@ -56,11 +56,14 @@ export function useConfirmTransitArrivalMutation() {
 
   return useMutation({
     mutationFn: confirmTransitArrivalOnServer,
-    onSuccess: () => {
+    onSuccess: (_result, input) => {
       void Promise.all([
         queryClient.invalidateQueries({
           queryKey:
             technicianQueryKeys.transit(),
+          // Relay UI already has the assigned battery. Mark the exact incoming
+          // query stale without starting a GET; keep its regular polling.
+          ...(input.relay ? { exact: true, refetchType: "none" as const } : {}),
         }),
         queryClient.invalidateQueries({
           queryKey:
