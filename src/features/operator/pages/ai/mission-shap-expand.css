@@ -38,3 +38,11 @@
 @media (prefers-reduced-motion: reduce) {
   .mission-ai-shap-expand > svg { transition: none; }
 }
+
+/* SHAP magnitude chart: use one accent color, retain signed values. */
+.mission-ai-evidence-shap .mission-ai-evidence-factor-label > strong {
+  color: var(--orange, #f97316);
+}
+.mission-ai-evidence-shap .mission-ai-evidence-track > span {
+  background: var(--orange, #f97316);
+}
