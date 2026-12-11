@@ -117,7 +117,7 @@ import {
 
 
 
-import { TechnicianApiError } from "../api/httpClient";
+import { TechnicianApiError, TECHNICIAN_API_BASE_URL } from "../api/httpClient";
 
 
 
@@ -304,7 +304,7 @@ function getHandlingHint(mission: TransitMission, arrivalConfirmed: boolean) {
 
   if (mission.status === "Incoming") {
 
-    return "Approaching hub · confirm after landing";
+    return arrivalConfirmed ? "Arrival confirmed · syncing" : "Approaching hub · confirm after landing";
 
   }
 
@@ -415,8 +415,41 @@ function formatHistoryTimestamp(value?: string): string {
  * even after a 200. Keep this narrow receipt across navigation / browser tabs.
  * BE must still validate swap-battery and dispatch; this is UI state only.
  */
-const RELAY_RECEIPT_STORAGE_KEY = "droneoptai.tech.transit.confirmed-relay.v2";
+// Never reuse receipts written by another backend or the old unscoped schema.
+const transitStorageScope = encodeURIComponent(TECHNICIAN_API_BASE_URL);
+const ARRIVAL_STORAGE_KEY = `droneoptai.tech.transit.confirmed.v3:${transitStorageScope}`;
+const RELAY_RECEIPT_STORAGE_KEY = `droneoptai.tech.transit.confirmed-relay.v3:${transitStorageScope}`;
 const RELAY_RECEIPT_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+// An Incoming response may briefly lag behind a successful confirmation.
+// After a reload, do not indefinitely trust a browser receipt over that response.
+const INCOMING_RECEIPT_GRACE_MS = 60_000;
+type ArrivalReceipts = Record<string, number>;
+
+function validArrivalTime(value: unknown, maxAge = RELAY_RECEIPT_MAX_AGE_MS): value is number {
+  return typeof value === "number" && Number.isFinite(value) &&
+    value <= Date.now() && Date.now() - value < maxAge;
+}
+
+function readArrivalReceipts(): ArrivalReceipts {
+  try {
+    const raw = window.sessionStorage.getItem(ARRIVAL_STORAGE_KEY);
+    const data: unknown = raw ? JSON.parse(raw) : {};
+    if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+    return Object.fromEntries(Object.entries(data).filter(([, time]) => validArrivalTime(time)));
+  } catch {
+    return {};
+  }
+}
+
+function hasArrivalReceipt(mission: TransitMission, key: string, receipts: ArrivalReceipts,
+  confirmedThisMount: ReadonlySet<string>): boolean {
+  const time = receipts[key];
+  if (!validArrivalTime(time)) return false;
+  if (mission.status !== "Incoming") return true;
+  // Keep an actual success in this page protected against stale GET responses.
+  // A restored receipt is only a short-lived fallback for Incoming.
+  return confirmedThisMount.has(key) || validArrivalTime(time, INCOMING_RECEIPT_GRACE_MS);
+}
 
 type RelayConfirmationReceipt = {
   missionId: string;
@@ -480,7 +513,7 @@ function saveRelayReceipt(receipt: RelayConfirmationReceipt): RelayConfirmationR
 
 /** Record a successful swap separately so navigation cannot accidentally
  * offer the same inventory deduction again while GET /incoming is stale. */
-const RELAY_SWAP_STORAGE_KEY = "droneoptai.tech.transit.swapped-relay.v2";
+const RELAY_SWAP_STORAGE_KEY = `droneoptai.tech.transit.swapped-relay.v3:${transitStorageScope}`;
 type RelaySwapReceipt = RelayConfirmationReceipt & { batteryId: string };
 
 function readRelaySwapReceipts(): RelaySwapReceipt[] {
@@ -586,33 +619,26 @@ export function TransitMissionsPage() {
 
 
 
-  // Keep ONLY successful Backend confirmation receipts in the current tab.
-  // /incoming may still report "At hub" with arrival_confirmed_at=null after
-  // Technician confirmation; that field is not the Technician receipt flag.
-  // A page refresh must not force a duplicate confirm-relay-arrival request.
-  const [confirmedArrivalIds, setConfirmedArrivalIds] = useState<string[]>(() => {
-    try {
-      const raw = window.sessionStorage.getItem("droneoptai.tech.transit.confirmed.v1");
-      const parsed: unknown = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed)
-        ? parsed.filter((item): item is string => typeof item === "string")
-        : [];
-    } catch {
-      return [];
-    }
-  });
+  // Store only successful confirmations, scoped to the backend and mission identity.
+  const [arrivalReceipts, setArrivalReceipts] = useState<ArrivalReceipts>(readArrivalReceipts);
+  const confirmedThisMount = useRef(new Set<string>());
+  const rememberArrival = (key: string) => {
+    confirmedThisMount.current.add(key);
+    setArrivalReceipts(current => ({ ...current, [key]: Date.now() }));
+  };
   useEffect(() => {
     try {
-      window.sessionStorage.setItem(
-        "droneoptai.tech.transit.confirmed.v1",
-        JSON.stringify(confirmedArrivalIds),
-      );
+      window.sessionStorage.setItem(ARRIVAL_STORAGE_KEY, JSON.stringify(arrivalReceipts));
     } catch {
       // Storage may be disabled; in-memory confirmation still works.
     }
-  }, [confirmedArrivalIds]);
+  }, [arrivalReceipts]);
 
-  const arrivalKey = (mission: TransitMission) => `${mission.backendMissionId ?? mission.id}:${mission.legId || mission.currentLegToHubId || "current"}`;
+  const arrivalKey = (mission: TransitMission) => JSON.stringify([
+    mission.backendMissionId ?? mission.id, mission.currentDroneId,
+    mission.droneCurrentHubId ?? mission.currentLegToHubId ?? null,
+    mission.legId || mission.currentLegToHubId || "current",
+  ]);
 
   // A relay receipt belongs to its leg; final arrival belongs to the mission
   // and destination hub. The Backend can keep reporting old current_leg=Leg 1
@@ -625,7 +651,9 @@ export function TransitMissionsPage() {
     );
   const arrivalConfirmationKey = (mission: TransitMission): string =>
     isFinalHubMission(mission)
-      ? `${mission.backendMissionId ?? mission.id}:final-hub:${mission.destinationHubId ?? "unknown"}`
+      ? JSON.stringify([mission.backendMissionId ?? mission.id, mission.currentDroneId,
+          mission.droneCurrentHubId ?? mission.destinationHubId ?? null,
+          "final-hub", mission.destinationHubId ?? null, mission.purpose])
       : arrivalKey(mission);
 
   // Unlike a leg-based UI key, this server-confirmation receipt is stable if
@@ -642,21 +670,17 @@ export function TransitMissionsPage() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // Ignore legacy per-leg confirmations at the FINAL hub. Those can refer
-  // to Leg 1 (relay) while Leg 2 is still IN_PROGRESS at destination.
+  // Server evidence comes first. The scoped receipt bridges a successful POST
+  // and a delayed GET, without letting old unscoped IDs hide a new mission.
   const arrivalConfirmedFor = (mission: TransitMission): boolean => {
+    const hasReceipt = hasArrivalReceipt(mission, arrivalConfirmationKey(mission),
+      arrivalReceipts, confirmedThisMount.current);
     if (isFinalHubMission(mission)) {
-      return mission.arrivalConfirmed || Boolean(mission.arrivalConfirmedAt) ||
-        confirmedArrivalIds.includes(arrivalConfirmationKey(mission));
+      return mission.arrivalConfirmed || Boolean(mission.arrivalConfirmedAt) || hasReceipt;
     }
     return (isContinuationMission(mission) && mission.status === "Ready") ||
-      mission.relayArrivalConfirmedByLeg === true ||
-      mission.arrivalConfirmed || confirmedArrivalIds.includes(arrivalKey(mission)) ||
-      // The old :current session key is valid only for relay handling.
-      (mission.purpose === "BATTERY_STOP" && mission.status === "At Hub" &&
-        !!mission.backendMissionId &&
-        confirmedArrivalIds.includes(`${mission.backendMissionId}:current`)) ||
-      hasRelayReceipt(mission, relayReceipts);
+      mission.relayArrivalConfirmedByLeg === true || mission.arrivalConfirmed ||
+      hasReceipt || hasRelayReceipt(mission, relayReceipts);
   };
 
   const batterySwappedFor = (mission: TransitMission): boolean =>
@@ -1043,7 +1067,7 @@ export function TransitMissionsPage() {
 
       setSelectedMissionId(current => current === mission.id ? null : current);
 
-      setConfirmedArrivalIds((ids) => ids.includes(confirmationKey) ? ids : [...ids, confirmationKey]);
+      rememberArrival(confirmationKey);
       // Persist immediately, BEFORE React Query refetch can change the active leg.
       // Only a successful Backend response is allowed to create this receipt.
       if (relay) {
@@ -1069,7 +1093,7 @@ export function TransitMissionsPage() {
 
         // Backend, not the frontend, explicitly says it was already accepted.
 
-        setConfirmedArrivalIds((ids) => ids.includes(confirmationKey) ? ids : [...ids, confirmationKey]);
+        rememberArrival(confirmationKey);
         // Explicit BE 'already confirmed' is valid proof; generic HTTP 400 is NOT.
         if (relay) {
           const receipt = relayReceiptFromMission(mission);
@@ -1171,10 +1195,8 @@ export function TransitMissionsPage() {
     setDispatchingKey(key);
     try {
       await dispatchMutation.mutateAsync({ missionId: mission.backendMissionId, proofImageUrl });
-      // Keep the scoped v2 receipt while GET /incoming may still be stale,
-      // but clear the unspecific old :current session key after Dispatch.
-      setConfirmedArrivalIds(keys => keys.filter(item =>
-        item !== `${mission.backendMissionId}:current`));
+      // Keep the exact stop receipt while GET /incoming may still be stale.
+      // A new hub/leg has a different arrival key; no legacy :current key is used.
       setDispatchedRelayMissionIds(keys => keys.includes(key) ? keys : [...keys, key]);
       pushActionMessage("Drone dispatched to the next hub.");
       void transitQuery.refetch();
