@@ -92,3 +92,17 @@
 .admin-reports .report-reasons-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 5px; background: transparent; color: var(--report-muted); font: inherit; font-size: 12px; font-weight: 500; padding: 8px 12px; cursor: pointer; }
 .admin-reports .report-reasons-toggle:hover { color: var(--report-text); background: var(--admin-surface-3, var(--surface-2, #eef0f3)); }
 .admin-reports .report-reasons-toggle:focus-visible { outline: 2px solid #ff6b00; outline-offset: 2px; }
+
+/* Compact chart-only controls. Keep AdminSelect's shared palette and interaction. */
+.admin-typography .admin-reports .report-panel-head button.admin-select-control.report-chart-period[role="combobox"] {
+  width: 120px !important;
+  min-width: 120px;
+  max-width: 120px;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 8px !important;
+  flex: 0 0 120px;
+  gap: 4px;
+}
+.admin-reports .report-panel-head .report-chart-period > span:last-child { margin-left: 2px; }
+.admin-reports .report-panel-head .report-chart-period > span:last-child svg { width: 14px; height: 14px; }
