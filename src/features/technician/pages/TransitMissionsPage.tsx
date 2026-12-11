@@ -425,6 +425,22 @@ const RELAY_RECEIPT_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 const INCOMING_RECEIPT_GRACE_MS = 60_000;
 type ArrivalReceipts = Record<string, number>;
 
+const arrivalKey = (mission: TransitMission) => JSON.stringify([
+  mission.backendMissionId ?? mission.id, mission.currentDroneId,
+  mission.droneCurrentHubId ?? mission.currentLegToHubId ?? null,
+  mission.legId || mission.currentLegToHubId || "current",
+]);
+
+/** UI-only transition after an acknowledged relay arrival. Keep the actual
+ * next-leg battery from GET /incoming; do not invent a leg status or timestamp.
+ * Only bridge a stale Incoming response, never a newer Ready/incident state.
+ */
+function withConfirmedRelayArrivalUi(mission: TransitMission, key: string): TransitMission {
+  if (arrivalKey(mission) !== key || mission.status !== "Incoming" ||
+      !isContinuationMission(mission)) return mission;
+  return { ...mission, status: "At Hub", batteryServiceRequired: true };
+}
+
 function validArrivalTime(value: unknown, maxAge = RELAY_RECEIPT_MAX_AGE_MS): value is number {
   return typeof value === "number" && Number.isFinite(value) &&
     value <= Date.now() && Date.now() - value < maxAge;
@@ -622,6 +638,9 @@ export function TransitMissionsPage() {
   // Store only successful confirmations, scoped to the backend and mission identity.
   const [arrivalReceipts, setArrivalReceipts] = useState<ArrivalReceipts>(readArrivalReceipts);
   const confirmedThisMount = useRef(new Set<string>());
+  // Short-lived display bridge only for a successful POST in this page.
+  const relayArrivalUiPending = useRef(new Map<string, number>());
+
   const rememberArrival = (key: string) => {
     confirmedThisMount.current.add(key);
     setArrivalReceipts(current => ({ ...current, [key]: Date.now() }));
@@ -634,11 +653,7 @@ export function TransitMissionsPage() {
     }
   }, [arrivalReceipts]);
 
-  const arrivalKey = (mission: TransitMission) => JSON.stringify([
-    mission.backendMissionId ?? mission.id, mission.currentDroneId,
-    mission.droneCurrentHubId ?? mission.currentLegToHubId ?? null,
-    mission.legId || mission.currentLegToHubId || "current",
-  ]);
+
 
   // A relay receipt belongs to its leg; final arrival belongs to the mission
   // and destination hub. The Backend can keep reporting old current_leg=Leg 1
@@ -861,7 +876,26 @@ export function TransitMissionsPage() {
 
     if (transitQuery.data) {
 
-      setMissions(transitQuery.data);
+      // Keep an acknowledged relay visible while an older Incoming response
+      // is in flight. The next authoritative state wins, as do new hub/leg IDs.
+      const pending = relayArrivalUiPending.current;
+      const now = Date.now();
+      const next = transitQuery.data.map(mission => {
+        const key = arrivalKey(mission);
+        const confirmedAt = pending.get(key);
+        if (confirmedAt === undefined) return mission;
+        if (now - confirmedAt >= INCOMING_RECEIPT_GRACE_MS ||
+            mission.status !== "Incoming" || !isContinuationMission(mission)) {
+          pending.delete(key);
+          return mission;
+        }
+        return withConfirmedRelayArrivalUi(mission, key);
+      });
+      const incomingKeys = new Set(transitQuery.data.map(arrivalKey));
+      for (const key of pending.keys()) {
+        if (!incomingKeys.has(key)) pending.delete(key);
+      }
+      setMissions(next);
       setHasLoadedTransit(true);
 
     }
@@ -1073,13 +1107,20 @@ export function TransitMissionsPage() {
       if (relay) {
         const receipt = relayReceiptFromMission(mission);
         if (receipt) setRelayReceipts(saveRelayReceipt(receipt));
+        // POST succeeded: reveal the already-loaded next-leg battery now,
+        // without waiting for another GET /incoming.
+        const key = arrivalKey(mission);
+        relayArrivalUiPending.current.set(key, Date.now());
+        setMissions(current => current.map(row => withConfirmedRelayArrivalUi(row, key)));
       }
 
       pushActionMessage(relay
         ? "Relay arrival confirmed. Install the Operator-assigned next-leg battery, then press Ready."
         : "Arrival confirmed.");
 
-      void transitQuery.refetch();
+      // Relay arrival is already reflected locally. Regular polling reconciles BE.
+      // Final/incident arrival retains its existing immediate refresh.
+      if (!relay) void transitQuery.refetch();
 
       if (historyOpen) void historyQuery.refetch();
 
@@ -1197,6 +1238,7 @@ export function TransitMissionsPage() {
       await dispatchMutation.mutateAsync({ missionId: mission.backendMissionId, proofImageUrl });
       // Keep the exact stop receipt while GET /incoming may still be stale.
       // A new hub/leg has a different arrival key; no legacy :current key is used.
+      relayArrivalUiPending.current.delete(key);
       setDispatchedRelayMissionIds(keys => keys.includes(key) ? keys : [...keys, key]);
       pushActionMessage("Drone dispatched to the next hub.");
       void transitQuery.refetch();
