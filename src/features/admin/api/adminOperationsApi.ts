@@ -123,7 +123,12 @@ export interface StockTransactionApi { id: number; hub_id: number; part_category
 export interface PartsRequestApi { id: number; requested_by: string; hub_id: number; drone_id: string; part_category_id: number; part_name: string; quantity_needed: number; description: string; status: string; admin_note?: string; hub_stock_available?: number; created_at: string }
 export interface ReplacementRequestApi { request_id: number; type: 'BATTERY' | 'PART'; damaged_item_id?: string | null; part_category_id?: number | null; part_name?: string | null; quantity: number; reason: string; status: string; hub_id: number; requested_by: string; photo_urls?: string[] | null; supplied_item_id?: string | null; supplied_at?: string | null; rejection_reason?: string | null; hub_stock_available?: number | null; created_at: string; reviewed_at?: string | null }
 export type RefundTypeApi = 'FULL' | 'PARTIAL' | 'SLA_COMPENSATION' | 'HUB_CHANGE' | 'CUSTOMER_CANCEL';
-export interface PaymentStatusApi {
+export interface RefundBankAccountApi {
+  payment_account_name?: string | null;
+  payment_account_number?: string | null;
+  payment_bin?: string | null;
+}
+export interface PaymentStatusApi extends RefundBankAccountApi {
   order_id: string;
   payment_status: string;
   paid_at: string | null;
@@ -133,7 +138,10 @@ export interface PaymentStatusApi {
   refundable_amount: number;
   refund_unavailable_reason: string | null;
 }
-export interface RefundResultApi { message: string; order_id: string; refund_amount: number; refund_reason: string; refund_at: string }
+export interface RefundResultApi extends RefundBankAccountApi {
+  message: string; order_id: string; refund_amount: number; refund_reason: string; refund_at: string;
+  refund_id?: string | null; refund_status?: string | null;
+}
 export interface SimulatorConfigApi { incident_enabled: boolean; incident_probability: number; incident_min_step: number; incident_severity: string; interval_sec: number; steps_per_leg: number; next_flight_incident: boolean; next_flight_incident_step?: number | null; next_flight_incident_severity?: string | null; next_flight_incident_type: string; next_flight_incident_armed_at?: string | null }
 export interface SimulatorIncidentApi { enabled: boolean; incident_type?: 'FAILSAFE_RTH' | 'SIGNAL_LOSS' | 'DISCONNECT_CRASH'; severity?: string; trigger_step?: number | null }
 export interface SimulatorTriggerResultApi { message: string; config: SimulatorConfigApi }
@@ -219,7 +227,8 @@ export const adminOperationsApi = {
   rejectReplacement: (id: number, rejection_reason: string) => send<unknown>(`/admin/supplies/replacement-requests/${id}/reject`, 'PATCH', { rejection_reason }),
   transactions: () => get<unknown>('/payments/transactions'),
   refunds: () => get<unknown>('/payments/refunds'),
-  paymentStatus: (orderId: string) => get<PaymentStatusApi>(`/payments/orders/${encodeURIComponent(orderId)}/status`),
+  // Payment status may contain bank details; do not use the shared read cache.
+  paymentStatus: (orderId: string, signal: AbortSignal = new AbortController().signal) => adminRequest<PaymentStatusApi>(`/payments/orders/${encodeURIComponent(orderId)}/status`, { signal }),
   refundOrder: (orderId: string, data: { reason: string; amount?: number | null; refund_type?: RefundTypeApi }) => send<RefundResultApi>(`/payments/orders/${encodeURIComponent(orderId)}/refund`, 'POST', data),
   financialOverview: (month?: number, year?: number) => get<unknown>(`/admin/supplies/financial-overview${month || year ? '?' + new URLSearchParams({...(month ? {month: String(month)} : {}), ...(year ? {year: String(year)} : {})}).toString() : ''}`),
   simulatorConfig: () => get<SimulatorConfigApi>('/system/simulator-config'),
