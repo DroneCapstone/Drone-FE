@@ -1,0 +1,55 @@
+/* Payments only. Match Supply Request's inner scrollbar and fixed header/footer. */
+.admin-payment-dialog {
+  border-radius: 12px;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  min-height: 0;
+}
+
+.admin-payment-dialog__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--admin-border, #e5e7eb);
+}
+
+.admin-payment-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-right: 7px;
+  padding-right: 5px;
+  scrollbar-width: thin;
+  scrollbar-color: #c4cbd4 transparent;
+}
+
+.admin-payment-dialog__body:focus-visible {
+  outline: 2px solid var(--orange, #f97316);
+  outline-offset: -2px;
+}
+.admin-payment-dialog__body::-webkit-scrollbar { width: 6px; }
+.admin-payment-dialog__body::-webkit-scrollbar-track { background: transparent; }
+.admin-payment-dialog__body::-webkit-scrollbar-thumb {
+  background: #c4cbd4;
+  border-radius: 999px;
+}
+.admin-payment-dialog__body::-webkit-scrollbar-thumb:hover { background: #a6b0bd; }
+.admin-payment-dialog__body::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.admin-payment-dialog__body::-webkit-scrollbar-corner { background: transparent; }
+
+.admin-payment-dialog__footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--admin-border, #e5e7eb);
+  background: var(--surface);
+}

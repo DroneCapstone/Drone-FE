@@ -28,7 +28,7 @@ const BatteryDetailPage = lazyPage(() => import("./pages/network/BatteryDetailPa
 const AdminUsersPage = lazyPage(() => import("./pages/users/AdminUsersPage"), "AdminUsersPage");
 const AdminUserDetailPage = lazyPage(() => import("./pages/users/AdminUserDetailPage"), "AdminUserDetailPage");
 const TransactionsPage = lazyPage(() => import("./pages/payments/TransactionsPage"), "TransactionsPage");
-const RefundsPage = lazyPage(() => import("./pages/payments/RefundsPage"), "RefundsPage");
+// const RefundsPage = lazyPage(() => import("./pages/payments/RefundsPage"), "RefundsPage");
 const ExpensesPage = lazyPage(() => import("./pages/payments/ExpensesPage"), "ExpensesPage");
 const AdminSettingsPage = lazyPage(() => import("./pages/system/AdminSettingsPage"), "AdminSettingsPage");
 const ApprovalsPage = lazyPage(() => import("./pages/approvals/ApprovalsPage"), "ApprovalsPage");
@@ -39,8 +39,8 @@ const AdminNotificationsPage = lazyPage(() => import("./pages/system/AdminNotifi
 const AdminProfilePage = lazyPage(() => import("./pages/profile/AdminProfilePage"), "AdminProfilePage");
 const DroneLiveTelemetryPage = lazyPage(() => import("./pages/iot/DroneLiveTelemetryPage"), "DroneLiveTelemetryPage");
 
-/** Old links from Dashboard and Battery Detail keep their query parameters. */
-function LegacyReplacementRedirect({ to }: { to: string }) {
+/** Old admin links keep their query parameters. */
+function LegacyAdminRedirect({ to }: { to: string }) {
   const location = useLocation();
   return <Navigate to={`${to}${location.search}`} replace />;
 }
@@ -68,15 +68,17 @@ export const adminRoutes: RouteObject[] = [
   { path: "network/hubs/:hubId", element: <HubDetailPage /> },
   { path: "network/drones", element: <DronesPage /> },
   { path: "network/drones/:droneId", element: <DroneDetailPage /> },
-  { path: "network/drones/spare-parts", element: <LegacyReplacementRedirect to="/admin/replacement/spare-parts" /> },
-  { path: "approvals", element: <LegacyReplacementRedirect to="/admin/replacement/requests" /> },
+  { path: "network/drones/spare-parts", element: <LegacyAdminRedirect to="/admin/replacement/spare-parts" /> },
+  { path: "approvals", element: <LegacyAdminRedirect to="/admin/replacement/requests" /> },
   { path: "network/batteries", element: <BatteriesPage /> },
   { path: "network/batteries/:batteryId", element: <BatteryDetailPage /> },
   { path: "users", element: <AdminUsersPage /> },
   { path: "users/:userId", element: <AdminUserDetailPage /> },
   { path: "payments", element: <Navigate to="/admin/payments/transactions" replace /> },
   { path: "payments/transactions", element: <TransactionsPage /> },
-  { path: "payments/refunds", element: <RefundsPage /> },
+  // { path: "payments/refunds", element: <RefundsPage /> },
+  // Keep legacy refund links working without exposing the standalone page.
+  { path: "payments/refunds", element: <LegacyAdminRedirect to="/admin/payments/transactions" /> },
   { path: "payments/financial", element: <ExpensesPage /> },
   { path: "reports", element: <AdminReportsPage /> },
   { path: "logs", element: <Navigate to="/admin/logs/activity" replace /> },

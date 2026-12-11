@@ -10,9 +10,8 @@ export function notificationTarget(item: NotificationApi): NotificationTarget | 
   const order = full.match(/(?:^|[^A-Z0-9])(ORD-\d{8}-\d+)(?![A-Z0-9])/i)?.[1]?.toUpperCase();
   const drone = String(item.drone_id ?? '').trim();
   if (type === 'payment') {
-    const refund = /\brefund(?:ed|s|ing)?\b/i.test(text) || /REFUND/i.test(reference);
-    const path = refund ? '/admin/payments/refunds' : '/admin/payments/transactions';
-    return { to: order ? `${path}?q=${encodeURIComponent(order)}` : path, label: refund ? 'View refunds' : order ? 'View transaction' : 'View transactions' };
+    const path = '/admin/payments/transactions';
+    return { to: order ? `${path}?q=${encodeURIComponent(order)}` : path, label: order ? 'View transaction' : 'View transactions' };
   }
   if (/replacement[\s_-]+request|replacement[\s_-]+(?:battery|part)|(?:battery|part)[\s_-]+replacement/i.test(full)) {
     // A bare reference is only interpreted as a request ID when the notification explicitly identifies a replacement request.

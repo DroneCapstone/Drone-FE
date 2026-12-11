@@ -35,22 +35,21 @@ export function RefundsPage() {
   const hasFilters = query.trim().length > 0 || status !== 'all';
   const visible = useMemo(() => items.filter(row =>
     (status === 'all' || status === statusOf(row)) && adminResourceJson(row).toLowerCase().includes(query.trim().toLowerCase())), [items, query, status]);
-  return <AdminPageShell title="Refunds" description="Track refund requests and their processing status. Pending refunds have not been confirmed as settled; bank transfers may take 1–3 days.">
+  return <AdminPageShell title="Refunds" description="Track refund requests and their processing status. Final settlement is confirmed by the payment provider.">
     {loading && <OperatorLoadingState label="Loading refunds…" />}
     {error && <p role="alert" className="mb-3 text-sm text-red-500">{error} <button type="button" className="text-button" onClick={() => { invalidateAdminReads(); void refresh(); }}>Retry</button></p>}
     {!loading && !error && <OperatorPanel className="flush-panel">
       <AdminToolbar searchValue={query} onSearchChange={setQuery} placeholder="Search refund, payment, order or customer…" filters={<AdminSelect value={status} onChange={e => setStatus(e.target.value)}><option value="all">All refund statuses</option><option value="PENDING">Pending</option><option value="COMPLETED">Completed</option><option value="FAILED">Failed</option></AdminSelect>} meta={`${visible.length} ${visible.length === 1 ? 'refund' : 'refunds'}`} />
       <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, status])}>{(start, end) => (
-      <div className="table-wrap"><OperatorTable><TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Time</TableHead><TableHead>Payment</TableHead><TableHead>Order</TableHead><TableHead>Customer</TableHead><TableHead>Amount</TableHead><TableHead>Reason</TableHead><TableHead>Refund status</TableHead><TableHead>Processed</TableHead></TableRow></TableHeader><TableBody>
+      <div className="table-wrap"><OperatorTable><TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Payment</TableHead><TableHead>Order</TableHead><TableHead>Customer</TableHead><TableHead>Amount</TableHead><TableHead>Reason</TableHead><TableHead>Refund status</TableHead><TableHead>Processed</TableHead></TableRow></TableHeader><TableBody>
         {visible.slice(start, end).map((row, i) => <TableRow key={`${field(row, 'id', 'refund_id', 'order_id')}-${start + i}`}>
           <TableCell>{start + i + 1}</TableCell>
-          <TableCell className="whitespace-nowrap">{formatAdminDateTime(field(row, 'requested_at', 'created_at'))}</TableCell>
           <TableCell>{field(row, 'payment_id', 'transaction_id')}</TableCell><TableCell>{field(row, 'order_id')}</TableCell><TableCell>{field(row, 'customer_name', 'sender_name', 'customer_email')}</TableCell>
           <TableCell>{money(amount(row, 'refund_amount', 'amount', 'amount_vnd'))}</TableCell><TableCell>{field(row, 'refund_reason', 'reason')}</TableCell>
           <TableCell><StatusBadge tone={statusOf(row) === 'COMPLETED' ? 'success' : statusOf(row) === 'FAILED' ? 'danger' : 'warning'}>{statusOf(row)}</StatusBadge></TableCell>
           <TableCell className="whitespace-nowrap">{formatAdminDateTime(field(row, 'refund_at', 'processed_at', 'updated_at'))}</TableCell>
         </TableRow>)}
-        {!loading && !error && !visible.length && <TableRow><TableCell colSpan={9} className="p-5 text-center">{hasFilters ? 'No refunds match your filters.' : 'No refunds yet.'}</TableCell></TableRow>}
+        {!loading && !error && !visible.length && <TableRow><TableCell colSpan={8} className="p-5 text-center">{hasFilters ? 'No refunds match your filters.' : 'No refunds yet.'}</TableCell></TableRow>}
       </TableBody></OperatorTable></div>
       )}</AdminTablePagination>
     </OperatorPanel>}

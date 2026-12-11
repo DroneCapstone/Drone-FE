@@ -1,3 +1,5 @@
+import { OPERATOR_PAGE_SIZE } from '../../../operator/components/OperatorPagination';
+import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
 import { adminDisplayText, adminErrorText } from '../../utils/adminDisplayText';
@@ -14,12 +16,9 @@ import { LogsPagination } from '../../components/LogsPagination';
 import { AdminToolbar } from '../../components/AdminToolbar';
 import { adminLogsApi, type SystemLogFilters, type SystemLogItem } from '../../api/adminLogsApi';
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = OPERATOR_PAGE_SIZE;
 const blankFilters = (): SystemLogFilters => ({ source: '', event: '', level: undefined });
-const formatDate = (date: string) => {
-  const parsed = new Date(date);
-  return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleString('en-GB');
-};
+const formatDate = formatAdminDateTime;
 
 export function SystemLogsPage() {
   const [draft, setDraft] = useState<SystemLogFilters>(blankFilters);
@@ -36,7 +35,11 @@ export function SystemLogsPage() {
     setLoading(true);
     setError('');
     void adminLogsApi.system({ ...filters, page, page_size: PAGE_SIZE })
-      .then(response => { if (live) { setItems(response.items); setTotal(response.total); } })
+      .then(response => { if (live) {
+        const lastPage = Math.max(1, Math.ceil(response.total / PAGE_SIZE));
+        if (page > lastPage) { setPage(lastPage); return; }
+        setItems(response.items); setTotal(response.total);
+      } })
       .catch((cause: unknown) => {
         if (live) { setItems([]); setTotal(0); setError(adminErrorText(cause, 'Unable to load system logs. Please try again.')); }
       })
@@ -58,8 +61,8 @@ export function SystemLogsPage() {
           onSearchChange={(value) => setDraft(current => ({ ...current, source: value }))}
           placeholder="Search source…"
           filters={<>
-            <AdminSelect aria-label="Filter by log level" value={draft.level ?? ''} onChange={event => setDraft(current => ({ ...current, level: (event.target.value || undefined) as SystemLogFilters['level'] }))}>
-              <option value="">All log levels</option><option>INFO</option><option>WARNING</option><option>ERROR</option><option>CRITICAL</option>
+            <AdminSelect aria-label="Filter by level" value={draft.level ?? ''} onChange={event => setDraft(current => ({ ...current, level: (event.target.value || undefined) as SystemLogFilters['level'] }))}>
+              <option value="">All levels</option><option>INFO</option><option>WARNING</option><option>ERROR</option><option>CRITICAL</option>
             </AdminSelect>
             <ActionButton type="submit" disabled={loading}>Apply filters</ActionButton>
           </>}
@@ -68,16 +71,17 @@ export function SystemLogsPage() {
       {error && <p role="alert" className="border-b border-[var(--border)] p-4 text-sm text-red-600">{error}</p>}
       {loading && <OperatorLoadingState label="Loading system logs…" />}
       {!loading && !error && <OperatorTable className="admin-logs-table" aria-label="System logs">
-        <TableHeader><TableRow><TableHead>Time</TableHead><TableHead>Source</TableHead><TableHead>Event</TableHead><TableHead>Message</TableHead><TableHead className="admin-log-pinned">Log level</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Time</TableHead><TableHead>Source</TableHead><TableHead>Event</TableHead><TableHead>Message</TableHead><TableHead className="admin-log-pinned">Level</TableHead></TableRow></TableHeader>
         <TableBody>
-          {items.map(log => <TableRow key={log.id}>
+          {items.map((log, index) => <TableRow key={log.id}>
+            <TableCell>{(page - 1) * PAGE_SIZE + index + 1}</TableCell>
             <TableCell className="whitespace-nowrap">{formatDate(log.created_at)}</TableCell>
             <TableCell><span className="admin-log-primary">{adminDisplayText(log.source)}</span></TableCell>
             <TableCell>{adminDisplayText(log.event.replace(/_/g, ' '))}</TableCell>
             <TableCell className="admin-log-message-cell"><span className="admin-log-message" title={adminDisplayText(log.message)}>{adminDisplayText(log.message)}</span></TableCell>
             <TableCell className="admin-log-pinned"><StatusBadge tone={tone(log.level)}>{log.level}</StatusBadge></TableCell>
           </TableRow>)}
-          {items.length === 0 && <TableRow><TableCell colSpan={5} className="admin-log-empty">{Object.values(filters).some(Boolean) ? 'No system logs match your filters.' : 'No system logs yet.'}</TableCell></TableRow>}
+          {items.length === 0 && <TableRow><TableCell colSpan={6} className="admin-log-empty">{Object.values(filters).some(Boolean) ? 'No system logs match your filters.' : 'No system logs yet.'}</TableCell></TableRow>}
         </TableBody>
       </OperatorTable>}
       {!error && !loading && <LogsPagination page={page} pageSize={PAGE_SIZE} total={total} loading={loading} onPageChange={setPage} />}

@@ -1,3 +1,4 @@
+import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
@@ -206,30 +207,33 @@ export function HubsPage() {
           }
           meta={`${visible.length} of ${hubs.length} hubs`}
         />
-        <div className="table-wrap">
-          <OperatorTable className="admin-pinned-actions">
-            <TableHeader><TableRow><TableHead>Hub</TableHead><TableHead>Area</TableHead><TableHead>Hub status</TableHead><TableHead>Drones</TableHead><TableHead>Batteries</TableHead><TableHead>Technicians</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {visible.map((hub) => (
-                <TableRow key={hub.id}>
-                  <TableCell><strong>{hub.name}</strong><small>{hub.code}</small></TableCell>
-                  <TableCell><strong>{hub.area}</strong><small>{hub.address}</small></TableCell>
-                  <TableCell><StatusBadge tone={hubTone(hub.status)}>{hub.status}</StatusBadge></TableCell>
-                  <TableCell>{drones.filter((drone) => drone.hubId === hub.id).length}</TableCell>
-                  <TableCell>{counts[hub.id]?.batteries ?? 0}</TableCell>
-                  <TableCell>{counts[hub.id]?.technicians ?? 0}</TableCell>
-                  <TableCell>
-                    <div className="flex gap-2">
-                      <Link className="text-button" to={`/admin/network/hubs/${hub.id}`}>View</Link>
-                      <button className="text-button" type="button" onClick={() => setEditing({ ...hub })}>Edit</button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {!visible.length && <TableRow><TableCell colSpan={7} className="p-5 text-center">{hubs.length ? "No hubs match your filters." : "No hubs available yet."}</TableCell></TableRow>}
-            </TableBody>
-          </OperatorTable>
-        </div>
+        <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, status])}>{(start, end) => (
+          <div className="table-wrap">
+            <OperatorTable className="admin-pinned-actions">
+              <TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Hub</TableHead><TableHead>Area</TableHead><TableHead>Hub status</TableHead><TableHead>Drones</TableHead><TableHead>Batteries</TableHead><TableHead>Technicians</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {visible.slice(start, end).map((hub, index) => (
+                  <TableRow key={hub.id}>
+                    <TableCell>{start + index + 1}</TableCell>
+                    <TableCell><strong>{hub.name}</strong><small>{hub.code}</small></TableCell>
+                    <TableCell><strong>{hub.area}</strong><small>{hub.address}</small></TableCell>
+                    <TableCell><StatusBadge tone={hubTone(hub.status)}>{hub.status}</StatusBadge></TableCell>
+                    <TableCell>{drones.filter((drone) => drone.hubId === hub.id).length}</TableCell>
+                    <TableCell>{counts[hub.id]?.batteries ?? 0}</TableCell>
+                    <TableCell>{counts[hub.id]?.technicians ?? 0}</TableCell>
+                    <TableCell>
+                      <div className="flex gap-2">
+                        <Link className="text-button" to={`/admin/network/hubs/${hub.id}`}>View</Link>
+                        {/* <button className="text-button" type="button" onClick={() => setEditing({ ...hub })}>Edit</button> */}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {!visible.length && <TableRow><TableCell colSpan={8} className="p-5 text-center">{hubs.length ? "No hubs match your filters." : "No hubs available yet."}</TableCell></TableRow>}
+              </TableBody>
+            </OperatorTable>
+          </div>
+        )}</AdminTablePagination>
       </OperatorPanel>
       </>}
 
