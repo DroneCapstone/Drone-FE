@@ -152,7 +152,7 @@ export function AdminDashboardPage() {
 
         {data.orders && <ChartPanel title="Order statistics">
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {([['Total orders',data.orders.total],['Delivered',data.orders.successful_orders_count],['Refunded',data.orders.refunded_orders_count],['Cancelled',data.orders.cancelled_orders_count]] as const).map(([label,value]) => <div key={label} className="min-w-0 rounded-md border border-[var(--border)] p-3"><div className="text-[var(--muted)] text-xs">{label}</div><strong className="block text-2xl text-[var(--text)]">{typeof value === 'number' ? value.toLocaleString('en-US') : '—'}</strong></div>)}
+            {([['Total orders', data.orders.total], ['Delivered', data.orders.successful_orders_count], ['Refunded', data.orders.refunded_orders_count], ['Cancelled', data.orders.cancelled_orders_count]] as const).map(([label, value]) => <div key={label} className="min-w-0 rounded-md border border-[var(--border)] p-3"><div className="text-[var(--muted)] text-xs">{label}</div><strong className="block text-2xl text-[var(--text)]">{typeof value === 'number' ? value.toLocaleString('en-US') : '—'}</strong></div>)}
           </div>
         </ChartPanel>}
 
@@ -224,26 +224,26 @@ function RevenueChartPanel() {
 
   const maxRevenue = Math.max(...chartData.map((d) => d.revenue), 1);
 
-  return (
-    <ChartPanel title="Revenue trend — last 30 days" className="mt-4">
-      <div className="flex h-40 items-end gap-[3px] overflow-hidden">
-        {chartData.map((d) => {
-          const pct = (d.revenue / maxRevenue) * 100;
-          return (
-            <div key={d.date} className="group relative flex flex-1 flex-col items-center justify-end" title={`${d.date}: ${Number(d.revenue).toLocaleString('vi-VN')} ₫ (${d.mission_count} missions)`}>
-              <div
-                className="w-full rounded-t-sm bg-orange-400 transition-all group-hover:bg-orange-500"
-                style={{ height: `${Math.max(pct, 2)}%` }}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-2 flex items-center justify-between text-[10px] text-[var(--muted)]">
-        <span>{chartData[0]?.date}</span>
-        <span>Total: {Number(chartData.reduce((s, d) => s + d.revenue, 0)).toLocaleString('vi-VN')} ₫</span>
-        <span>{chartData[chartData.length - 1]?.date}</span>
-      </div>
-    </ChartPanel>
-  );
+  // return (
+  //   <ChartPanel title="Revenue trend — last 30 days" className="mt-4">
+  //     <div className="flex h-40 items-end gap-[3px] overflow-hidden">
+  //       {chartData.map((d) => {
+  //         const pct = (d.revenue / maxRevenue) * 100;
+  //         return (
+  //           <div key={d.date} className="group relative flex flex-1 flex-col items-center justify-end" title={`${d.date}: ${Number(d.revenue).toLocaleString('vi-VN')} ₫ (${d.mission_count} missions)`}>
+  //             <div
+  //               className="w-full rounded-t-sm bg-orange-400 transition-all group-hover:bg-orange-500"
+  //               style={{ height: `${Math.max(pct, 2)}%` }}
+  //             />
+  //           </div>
+  //         );
+  //       })}
+  //     </div>
+  //     <div className="mt-2 flex items-center justify-between text-[10px] text-[var(--muted)]">
+  //       <span>{chartData[0]?.date}</span>
+  //       <span>Total: {Number(chartData.reduce((s, d) => s + d.revenue, 0)).toLocaleString('vi-VN')} ₫</span>
+  //       <span>{chartData[chartData.length - 1]?.date}</span>
+  //     </div>
+  //   </ChartPanel>
+  // );
 }

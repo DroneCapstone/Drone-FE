@@ -3,7 +3,7 @@ import { invalidateAdminReads } from '../../api/adminHttp';
 import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Users, UserCog, UserRound, UserX, Eye, Pencil } from 'lucide-react';
+import { Users, UserCog, UserRound, UserX } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ActionButton } from '../../../../components/ui/ActionButton';
 import { Dialog, DialogTitle } from '../../../../components/ui/Dialog';
@@ -13,6 +13,7 @@ import { AdminSummaryCard } from '../../components/AdminSummaryCard';
 import { OperatorPanel } from '../../../operator/components/OperatorPanel';
 import { AdminPageShell } from '../../components/AdminPageShell';
 import { AdminToolbar } from '../../components/AdminToolbar';
+import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { adminUsersApi, apiErrorText, isArchivedUser, type AdminApiRole, type AdminApiUser } from '../../api/adminUsersApi';
 import { AdminTechnicianHubField, isTechnicianRole, canChooseTechnicianHub, saveTechnicianHub, useTechnicianHub } from '../../components/AdminTechnicianHubField';
 import './AdminUsers.css';
@@ -150,41 +151,40 @@ export function AdminUsersPage() {
         <span>{listError}</span>
         <ActionButton variant="secondary" onClick={() => { invalidateAdminReads('/admin/users'); setReload((n) => n + 1); }}>Retry</ActionButton>
       </div>}
-      <div className="table-wrap">
-        <OperatorTable className="admin-users-list-table admin-pinned-actions">
-          <TableHeader><TableRow>
-            <TableHead scope="col">Name</TableHead>
-            <TableHead scope="col">Email</TableHead>
-            <TableHead scope="col">Role</TableHead>
-            <TableHead scope="col">Account status</TableHead>
-            <TableHead scope="col" className="admin-users-actions-heading">Actions</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {loading && <TableRow><TableCell colSpan={5}><OperatorLoadingState label="Loading users…" /></TableCell></TableRow>}
-            {!loading && !listError && visible.length === 0 && <TableRow><TableCell colSpan={5} className="admin-users-empty">No users match the current search or filters.</TableCell></TableRow>}
-            {!loading && !listError && visible.map((user) => <TableRow key={user.id}>
-              <TableCell><strong className="admin-users-name">{user.full_name}</strong></TableCell>
-              <TableCell><span className="admin-users-email" title={user.email}>{user.email}</span></TableCell>
-              <TableCell><strong className="admin-user-role-label">{user.role}</strong></TableCell>
-              <TableCell><StatusBadge tone={userTone(user)}>{isArchivedUser(user) ? 'ARCHIVED' : user.is_active ? 'ACTIVE' : 'INACTIVE'}</StatusBadge></TableCell>
-              <TableCell><div className="admin-users-icon-actions">
-                <Link
-                  className="admin-users-icon-action"
-                  to={`/admin/users/${encodeURIComponent(user.id)}`}
-                  title={`View ${user.full_name}`}
-                  aria-label={`View details for ${user.full_name}`}
-                ><Eye size={17} strokeWidth={1.9} aria-hidden="true" /></Link>
-                <Link
-                  className="admin-users-icon-action admin-users-icon-action--edit"
-                  to={`/admin/users/${encodeURIComponent(user.id)}?edit=1`}
-                  title={`Edit ${user.full_name}`}
-                  aria-label={`Edit ${user.full_name}`}
-                ><Pencil size={16} strokeWidth={1.9} aria-hidden="true" /></Link>
-              </div></TableCell>
-            </TableRow>)}
-          </TableBody>
-        </OperatorTable>
-      </div>
+      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, role, status])} showPagination={!loading && !listError}>{(start, end) => (
+        <div className="table-wrap">
+          <OperatorTable className="admin-users-list-table admin-pinned-actions">
+            <TableHeader><TableRow>
+              <TableHead scope="col">No.</TableHead>
+              <TableHead scope="col">Name</TableHead>
+              <TableHead scope="col">Email</TableHead>
+              <TableHead scope="col">Role</TableHead>
+              <TableHead scope="col">Account status</TableHead>
+              <TableHead scope="col" className="admin-users-actions-heading">Action</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>
+              {loading && <TableRow><TableCell colSpan={6}><OperatorLoadingState label="Loading users…" /></TableCell></TableRow>}
+              {!loading && !listError && visible.length === 0 && <TableRow><TableCell colSpan={6} className="admin-users-empty">No users match the current search or filters.</TableCell></TableRow>}
+              {!loading && !listError && visible.slice(start, end).map((user, index) => <TableRow key={user.id}>
+                <TableCell>{start + index + 1}</TableCell>
+                <TableCell><strong className="admin-users-name">{user.full_name}</strong></TableCell>
+                <TableCell><span className="admin-users-email" title={user.email}>{user.email}</span></TableCell>
+                <TableCell><strong className="admin-user-role-label">{user.role}</strong></TableCell>
+                <TableCell><StatusBadge tone={userTone(user)}>{isArchivedUser(user) ? 'ARCHIVED' : user.is_active ? 'ACTIVE' : 'INACTIVE'}</StatusBadge></TableCell>
+                <TableCell><div className="admin-users-actions">
+                  <Link
+                    className="text-button"
+                    to={`/admin/users/${encodeURIComponent(user.id)}`}
+                    title={`View ${user.full_name}`}
+                    aria-label={`View details for ${user.full_name}`}
+                  >View</Link>
+                  {/* Edit is available inside User Details. */}
+                </div></TableCell>
+              </TableRow>)}
+            </TableBody>
+          </OperatorTable>
+        </div>
+      )}</AdminTablePagination>
     </OperatorPanel>
     <Dialog open={Boolean(creating)} onOpenChange={(open) => { if (!open && !submitting) { setCreating(null); setFormError(''); } }}>
       {creating && <DialogContent className="admin-ud-modal">

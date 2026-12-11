@@ -38,7 +38,7 @@ export function ExpensesPage() {
       <OperatorPanel title="Payment records">
         <div className="flex flex-wrap gap-3 p-4">
           <Link className="button button-secondary" to="/admin/payments/transactions">View transactions</Link>
-          <Link className="button button-secondary" to="/admin/payments/refunds">View refunds</Link>
+          {/* Refund details are available in Transactions. */}
         </div>
       </OperatorPanel>
     </>}

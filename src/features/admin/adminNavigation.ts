@@ -58,11 +58,13 @@ export const adminNavigation: AdminNavigationItem[] = [
     label: "Payments",
     path: "/admin/payments/transactions",
     icon: CreditCard,
-    children: [
-      { label: "Transactions", path: "/admin/payments/transactions" },
-      { label: "Refunds", path: "/admin/payments/refunds" },
-      // { label: "Financial Overview", path: "/admin/payments/financial" },
-    ],
+    // Payments is now a direct link. Refund details are available in Transactions.
+    // Keeping the old children commented also hides the shared section tabs.
+    // children: [
+    //   { label: "Transactions", path: "/admin/payments/transactions" },
+    //   { label: "Refunds", path: "/admin/payments/refunds" },
+    //   { label: "Financial Overview", path: "/admin/payments/financial" },
+    // ],
   },
   { label: "Reports", path: "/admin/reports", icon: BarChart3 },
   { label: "Logs", path: "/admin/logs/activity", icon: ScrollText, children: [
