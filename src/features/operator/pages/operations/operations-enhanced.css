@@ -1062,3 +1062,30 @@
   margin-top: 3px;
 }
 .live-aircraft-rail .live-aircraft-card-metrics > svg { grid-column: auto; grid-row: auto; }
+
+/* Live aircraft: keep each card at its natural height when incident text wraps.
+   Only the list scrolls; cards must not shrink inside the flex column. */
+.live-aircraft-rail .live-aircraft-card {
+  flex: 0 0 auto;
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-rows: auto auto;
+}
+.live-aircraft-rail .live-aircraft-card-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+.live-aircraft-rail .live-aircraft-card-main > *,
+.live-aircraft-rail .live-aircraft-flight-status > span:last-child {
+  min-width: 0;
+  max-width: 100%;
+}
+.live-aircraft-rail .live-aircraft-state,
+.live-aircraft-rail .live-aircraft-card-main small,
+.live-aircraft-rail .live-aircraft-flight-status > span:last-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
