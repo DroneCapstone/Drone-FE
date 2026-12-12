@@ -20,52 +20,6 @@ const MAPTILER_KEY = (import.meta.env.VITE_MAPTILER_API_KEY ?? "").trim();
 const FALLBACK_CENTER: [number, number] = [106.7009, 10.7769];
 const EXCLUDED_HUB_CODES = new Set(["HCM-04"]);
 const DEFAULT_MAP_STYLE: MapStyleChoice = "streets";
-const MARKER_GAP = 48;
-
-type ScreenPoint = { x: number; y: number };
-type HubGroup = { hubs: AdminHub[]; point: ScreenPoint };
-type ScreenRect = { left: number; right: number; top: number; bottom: number };
-
-// Group nearby markers in screen space, without changing any Hub coordinates.
-function groupNearbyHubs(map: MapLibreMap, hubs: AdminHub[]): HubGroup[] {
-  const groups: HubGroup[] = hubs.map((hub) => ({
-    hubs: [hub],
-    point: map.project([hub.longitude, hub.latitude]),
-  }));
-  for (;;) {
-    let closest = MARKER_GAP;
-    let pair: [number, number] | null = null;
-    for (let i = 0; i < groups.length; i++) {
-      for (let j = i + 1; j < groups.length; j++) {
-        const a = groups[i].point;
-        const b = groups[j].point;
-        const distance = Math.hypot(a.x - b.x, a.y - b.y);
-        if (distance < closest) {
-          closest = distance;
-          pair = [i, j];
-        }
-      }
-    }
-    if (!pair) return groups;
-    const [i, j] = pair;
-    const a = groups[i];
-    const b = groups[j];
-    const total = a.hubs.length + b.hubs.length;
-    groups[i] = {
-      hubs: [...a.hubs, ...b.hubs],
-      point: {
-        x: (a.point.x * a.hubs.length + b.point.x * b.hubs.length) / total,
-        y: (a.point.y * a.hubs.length + b.point.y * b.hubs.length) / total,
-      },
-    };
-    groups.splice(j, 1);
-  }
-}
-
-function rectanglesOverlap(a: ScreenRect, b: ScreenRect) {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-}
-
 
 function mapStyleUrl(choice: MapStyleChoice) {
   const styleId = choice === "satellite" ? "hybrid-v4" : choice === "streets" ? "streets-v4" : "dataviz-v4-light";
@@ -77,7 +31,6 @@ function makeHubMarker(hub: AdminHub, droneCount: number, selected: boolean) {
   button.type = "button";
   button.className = `admin-hub-network-marker${selected ? " is-selected" : ""}${hub.status !== "ACTIVE" ? " is-inactive" : ""}`;
   button.setAttribute("aria-label", `${hub.name}, ${droneCount} drones`);
-  button.title = `${hub.code} · ${droneCount} drones`;
 
   const pin = document.createElement("span");
   pin.className = "admin-hub-network-marker__pin";
@@ -231,107 +184,18 @@ export function HubDroneMap({
     const map = mapRef.current;
     if (!map || !mapReady) return;
 
-    let frame = 0;
-    let clusterPopup: maplibregl.Popup | null = null;
-    const clearMarkers = () => {
-      markersRef.current.forEach((marker) => marker.remove());
-      markersRef.current.clear();
-    };
-    const renderMarkers = () => {
-      clearMarkers();
-      const groups = groupNearbyHubs(map, visibleHubs);
-      const labels: { element: HTMLElement; point: ScreenPoint; selected: boolean }[] = [];
-      const occupied: ScreenRect[] = groups.map(({ point }) => ({
-        left: point.x - 22, right: point.x + 22,
-        top: point.y - 22, bottom: point.y + 22,
-      }));
+    markersRef.current.forEach((marker) => marker.remove());
+    markersRef.current.clear();
 
-      groups.forEach(({ hubs: group, point }) => {
-        const selected = group.some((hub) => hub.id === selectedHub?.id);
-        if (group.length === 1) {
-          const hub = group[0];
-          const droneCount = drones.filter((drone) => drone.hubId === hub.id).length;
-          const element = makeHubMarker(hub, droneCount, selected);
-          element.addEventListener("click", () => {
-            clusterPopup?.remove();
-            handleSelectHub(hub);
-          });
-          const marker = new maplibregl.Marker({ element, anchor: "center" })
-            .setLngLat([hub.longitude, hub.latitude])
-            .addTo(map);
-          markersRef.current.set(hub.id, marker);
-          const label = element.querySelector<HTMLElement>(".admin-hub-network-marker__label");
-          if (label) labels.push({ element: label, point, selected });
-          return;
-        }
-
-        const center = map.unproject([point.x, point.y]);
-        const element = document.createElement("button");
-        element.type = "button";
-        element.className = `admin-hub-network-marker admin-hub-network-cluster${selected ? " is-selected" : ""}`;
-        element.setAttribute("aria-label", `${group.length} hubs. Zoom in to view hubs.`);
-        element.title = group.map((hub) => hub.code).join(", ");
-        const pin = document.createElement("span");
-        pin.className = "admin-hub-network-marker__pin";
-        pin.textContent = String(group.length);
-        element.appendChild(pin);
-        element.addEventListener("click", (event) => {
-          event.stopPropagation();
-          clusterPopup?.remove();
-          if (map.getZoom() < map.getMaxZoom() - 0.1) {
-            map.easeTo({ center, zoom: Math.min(map.getZoom() + 2, map.getMaxZoom()), duration: 450 });
-            return;
-          }
-          // Co-located Hubs remain selectable even at maximum zoom.
-          const list = document.createElement("div");
-          list.className = "admin-hub-network-cluster__list";
-          group.forEach((hub) => {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.textContent = hub.code;
-            button.addEventListener("click", () => {
-              clusterPopup?.remove();
-              handleSelectHub(hub);
-            });
-            list.appendChild(button);
-          });
-          clusterPopup = new maplibregl.Popup({ offset: 24, maxWidth: "240px" })
-            .setLngLat(center).setDOMContent(list).addTo(map);
-        });
-        const marker = new maplibregl.Marker({ element, anchor: "center" }).setLngLat(center).addTo(map);
-        markersRef.current.set(`cluster:${group.map((hub) => hub.id).join(",")}`, marker);
-      });
-
-      // Keep labels from covering other pins/labels. Prefer the selected Hub.
-      labels.sort((a, b) => Number(b.selected) - Number(a.selected));
-      const { clientWidth, clientHeight } = map.getContainer();
-      labels.forEach(({ element, point }) => {
-        const width = element.offsetWidth;
-        const height = element.offsetHeight;
-        const rect = {
-          left: point.x - width / 2 - 3, right: point.x + width / 2 + 3,
-          top: point.y + 26, bottom: point.y + 26 + height + 3,
-        };
-        const fits = rect.left >= 0 && rect.top >= 0 && rect.right <= clientWidth && rect.bottom <= clientHeight;
-        const show = fits && !occupied.some((other) => rectanglesOverlap(rect, other));
-        element.classList.toggle("is-hidden", !show);
-        if (show) occupied.push(rect);
-      });
-    };
-    const scheduleMarkers = () => {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(renderMarkers);
-    };
-    map.on("moveend", scheduleMarkers);
-    map.on("resize", scheduleMarkers);
-    scheduleMarkers();
-    return () => {
-      window.cancelAnimationFrame(frame);
-      map.off("moveend", scheduleMarkers);
-      map.off("resize", scheduleMarkers);
-      clusterPopup?.remove();
-      clearMarkers();
-    };
+    visibleHubs.forEach((hub) => {
+      const hubDrones = drones.filter((drone) => drone.hubId === hub.id);
+      const element = makeHubMarker(hub, hubDrones.length, selectedHub?.id === hub.id);
+      element.addEventListener("click", () => handleSelectHub(hub));
+      const marker = new maplibregl.Marker({ element, anchor: "bottom" })
+        .setLngLat([hub.longitude, hub.latitude])
+        .addTo(map);
+      markersRef.current.set(hub.id, marker);
+    });
   }, [drones, handleSelectHub, mapReady, selectedHub?.id, visibleHubs]);
 
   useEffect(() => {

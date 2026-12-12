@@ -307,8 +307,6 @@
   padding: 0;
   cursor: pointer;
   font-family: inherit;
-  width: 40px;
-  height: 40px;
 }
 
 .admin-hub-network-marker__pin {
@@ -336,10 +334,6 @@
 }
 
 .admin-hub-network-marker__label {
-  position: absolute;
-  top: 46px;
-  left: 50%;
-  transform: translateX(-50%);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid #d8dde6;
@@ -350,41 +344,6 @@
   font-size: 12px;
   line-height: 18px;
   font-weight: 700;
-}
-
-.admin-hub-network-marker__label.is-hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.admin-hub-network-cluster .admin-hub-network-marker__pin {
-  color: var(--orange, #ff6b00);
-  border-color: rgba(255, 107, 0, 0.55);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.admin-hub-network-cluster__list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 200px;
-  overflow-y: auto;
-  padding: 4px 8px;
-}
-
-.admin-hub-network-cluster__list button {
-  border: 0;
-  background: transparent;
-  color: #334155;
-  text-align: left;
-  padding: 6px 4px;
-  cursor: pointer;
-  font: inherit;
-}
-
-.admin-hub-network-cluster__list button:hover {
-  color: var(--orange, #ff6b00);
 }
 
 .admin-hub-network-marker__label span {
