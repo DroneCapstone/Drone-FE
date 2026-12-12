@@ -1,6 +1,6 @@
 import { AdminSelect } from './AdminSelect';
 import { Link } from "react-router-dom";
-import { MapPin, Plane, Plus, Minus, LocateFixed, RotateCcw } from "lucide-react";
+import { MapPin, Search, Plane, Plus, Minus, LocateFixed, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
@@ -197,7 +197,7 @@ export function HubDroneMap({
       <div className="admin-hub-network-map">
         <div className="admin-hub-network-map__toolbar">
           <div className="admin-hub-network-map__search">
-            <MapPin size={16} aria-hidden="true" />
+            <Search size={16} aria-hidden="true" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}

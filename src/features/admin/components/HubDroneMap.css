@@ -37,8 +37,10 @@
   outline: none;
 }
 
-.admin-hub-network-map__toolbar input {
+.admin-hub-network-map__search > input {
   padding: 0 14px 0 38px;
+  /* Keep the leading icon clear of text despite the shared Admin input padding. */
+  padding-left: 38px !important;
 }
 
 .admin-hub-network-map__toolbar select {
