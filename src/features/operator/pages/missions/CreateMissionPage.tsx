@@ -375,7 +375,10 @@ export function CreateMissionPage() {
         setConfirmedRouteKey('');
         setBundledOrderIds([]);
         setBundleEnabled(false);
-        setSelectedRouteId('');
+        // AI Details has already saved the Operator's selected route in the draft.
+        // A weather reset invalidates confirmation, not that explicit choice.
+        // The refreshed Analyze response must still contain and validate it.
+        if (!returningFromAi) setSelectedRouteId('');
         setExpandedRouteIds([]);
         setAiRouteSuggestion(null);
         setSelectionJustifications(current => ({ ...current, route: undefined }));
@@ -638,8 +641,12 @@ export function CreateMissionPage() {
   // This effect must stay above early returns (React hooks rule).
   useEffect(() => {
     // Do not let a background revalidation replace the route during submission.
-    if (isAssigning || weatherUpdating || step < 3 || isPlanningAnalysisFetching || !planningAnalysis) return;
+    if (isAssigning || !weatherReady || weatherUpdating || step < 3 || isPlanningAnalysisFetching || planningAnalysisError || !planningAnalysis) return;
     if (planningAnalysis.routes.some((route) => route.id === selectedRouteId)) return;
+    // Never silently substitute AI Recommended for a route restored from AI Details.
+    // If Analyze no longer returns that ID, leave confirmation blocked until the
+    // Operator selects one of the current options.
+    if (returningFromAi && selectedRouteId) return;
     const selectable = (route: RouteOption) => route.isSelectable !== false && route.feasible !== false;
     const recommended = planningAnalysis.routes.find((route) => route.recommended && selectable(route));
     const aiRoute = aiRouteSuggestion?.orderId === orderId &&
@@ -653,7 +660,7 @@ export function CreateMissionPage() {
     setConfirmedRouteKey('');
     setBundledOrderIds([]);
     setBundleEnabled(false);
-  }, [planningAnalysis, isPlanningAnalysisFetching, selectedRouteId, isAssigning, weatherUpdating, step, orderId, selectedDroneId, selectedBatteryId, aiRouteSuggestion]);
+  }, [planningAnalysis, planningAnalysisError, isPlanningAnalysisFetching, selectedRouteId, isAssigning, weatherReady, weatherUpdating, step, orderId, selectedDroneId, selectedBatteryId, aiRouteSuggestion, returningFromAi]);
 
   useEffect(() => {
     // The Assign handler owns final validation while submitting; avoid clearing
@@ -1564,6 +1571,12 @@ export function CreateMissionPage() {
               )}
               {selectedBatteryId && !isPlanningAnalysisFetching && !planningAnalysisError && planningAnalysis && routeOptions.length === 0 && (
                 <div className="operator-empty-state">No route options available.</div>
+              )}
+              {returningFromAi && selectedRouteId && planningAnalysis && !isPlanningAnalysisFetching && !planningAnalysisError &&
+                !routeOptions.some(route => route.id === selectedRouteId) && (
+                <p className="mission-route-unavailable" role="status">
+                  Your previously selected route is no longer available. Please select another route and confirm it.
+                </p>
               )}
               <div className="mission-route-option-list">
                 {visibleRouteOptions.map((route) => {
