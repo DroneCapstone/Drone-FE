@@ -1,3 +1,4 @@
+import { batteryLifecycleStatus } from '../../utils/adminBatteryStatus';
 import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { AdminSummaryCard as CompactMetric } from "../../components/AdminSummaryCard";
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
@@ -35,7 +36,7 @@ export function NewBatteriesPage() {
   const backlink = params.get('returnTo') ?? '';
   const validReturn = /^\/admin\/(replacement\/requests|approvals)\?request=[\w-]+$/.test(backlink) ? backlink : '';
   const [allBatteries, setAllBatteries] = useState<BatteryApi[]>([]);
-  const available = useMemo(() => allBatteries.filter(b => b.current_hub_id == null && b.drone_id == null), [allBatteries]);
+  const available = useMemo(() => allBatteries.filter(b => b.current_hub_id == null && b.drone_id == null && batteryLifecycleStatus(b) === 'Active'), [allBatteries]);
   const [catalog, setCatalog] = useState<BatteryModelApi[]>([]);
   const [loading, setLoading] = useState(true);
   const [inventoryReady, setInventoryReady] = useState(false);
