@@ -30,7 +30,6 @@ export function DemoNote({ category: _category }: { category: string }) {
 }
 export const detailTabs: { id: DetailTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'maintenance', label: 'Maintenance' },
   { id: 'orders', label: 'Work Orders' },
   { id: 'flights', label: 'Flight History' },
 ];

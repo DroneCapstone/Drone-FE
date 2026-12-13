@@ -321,3 +321,46 @@
   .admin-drone-detail .dd-master-fields-grid { grid-template-columns: 1fr; }
   .admin-drone-detail .dd-toolbar-meta { width: 100%; margin-left: 0; }
 }
+
+
+/* Drone Details — Work Orders only. Shared table container owns horizontal scroll. */
+.admin-workspace .main-column .admin-drone-detail .dd-table-scroll:has(.dd-work-orders-table) {
+  overflow: visible;
+  min-width: 0;
+}
+.admin-workspace .main-column .admin-drone-detail table.dd-work-orders-table {
+  width: 100%;
+  min-width: 100%;
+  table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.admin-workspace .main-column .admin-drone-detail .dd-work-orders-table :is(th, td) {
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+.admin-workspace .main-column .admin-drone-detail .dd-work-orders-table :is(th, td):first-child:not([colspan]) {
+  width: 52px;
+  min-width: 52px;
+  text-align: center;
+}
+.admin-workspace .main-column .admin-drone-detail .dd-work-orders-table :is(th:last-child, td:last-child:not([colspan])) {
+  position: sticky;
+  right: 0;
+  width: 88px;
+  min-width: 88px;
+  box-sizing: border-box;
+  background: var(--surface, var(--dd-surface));
+  border-left: 0;
+  box-shadow: none;
+  z-index: 2;
+}
+.admin-workspace .main-column .admin-drone-detail .dd-work-orders-table th:last-child { z-index: 3; }
+.admin-workspace .main-column .admin-drone-detail .dd-work-orders-table tr:hover td:last-child:not([colspan]) {
+  background: var(--surface-2, var(--dd-surface));
+}
+.admin-drone-detail .dd-work-order-id { color: #147da6; font-size: 13px; font-weight: 600; text-decoration: none; }
+:root[data-theme='dark'] .admin-drone-detail .dd-work-order-id { color: #73c3ed; }
+.admin-drone-detail .dd-work-order-id:hover { text-decoration: underline; }
+.admin-drone-detail .dd-work-orders-table .dd-action-link { color: var(--dd-orange); border: 0; background: none; box-shadow: none; padding: 0; }

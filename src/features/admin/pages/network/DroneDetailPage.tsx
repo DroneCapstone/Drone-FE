@@ -4,7 +4,8 @@ import { validBatteryChargeLevel } from '../../utils/adminBatteryCharge';
 import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { useAdminConfirm } from '../../components/AdminConfirmDialog';
-import { isSerialField } from '../../utils/adminAssetFields';
+import { AdminTablePagination } from '../../components/AdminTablePagination';
+import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -15,7 +16,7 @@ import { Dialog, DialogTitle } from '../../../../components/ui/Dialog';
 import { AdminDialogContent as DialogContent } from '../../components/AdminDialogContent';
 import { AdminPageShell } from '../../components/AdminPageShell';
 import { DetailBadge, DetailCard, DetailRow, MasterFact, detailTabs } from '../../components/drone-detail/DroneDetailUI';
-import { adminOperationsApi, adminRequest, apiError, type DroneUpdateApi, type DroneOverviewApi, type DroneMaintenanceApi, type WorkOrderApi, type FlightHistoryApi, type HubApi } from '../../api/adminOperationsApi';
+import { adminOperationsApi, adminRequest, apiError, type DroneUpdateApi, type DroneOverviewApi, type WorkOrderApi, type FlightHistoryApi, type HubApi } from '../../api/adminOperationsApi';
 import type { DetailTab } from '../../components/drone-detail/droneDetailData';
 import '../../components/drone-detail/DroneDetail.css';
 import './DroneEditFields.css';
@@ -68,18 +69,35 @@ function hasUnresolvedMission(payload: unknown, droneId: string): boolean {
     return String(id) === droneId;
   });
 }
-const maintenanceTone = (value: string): 'red' | 'green' => value.toUpperCase() === 'OVERDUE' ? 'red' : 'green';
+function workOrderStatus(value: string) {
+  const key = String(value ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  switch (key) {
+    case 'PENDING': return { label: 'Pending', tone: 'warning' as const };
+    case 'IN_PROGRESS': return { label: 'In Progress', tone: 'info' as const };
+    case 'COMPLETED': return { label: 'Completed', tone: 'success' as const };
+    case 'CANCELLED': case 'CANCELED': return { label: 'Cancelled', tone: 'neutral' as const };
+    default: return { label: value || '—', tone: 'neutral' as const };
+  }
+}
+function scheduleTone(value?: string) {
+  switch (String(value ?? '').trim().toUpperCase()) {
+    case 'OVERDUE': return 'danger' as const;
+    case 'DUE': return 'warning' as const;
+    case 'ACTIVE': return 'success' as const;
+    default: return 'neutral' as const;
+  }
+}
 
 export function DroneDetailPage() {
   const confirmAction = useAdminConfirm();
   const { droneId } = useParams();
   const [params] = useSearchParams();
   const requestedTab = params.get('tab');
-  const initialTab: DetailTab = requestedTab === 'orders' || requestedTab === 'maintenance' || requestedTab === 'flights' ? requestedTab : 'overview';
+  // Legacy ?tab=maintenance links land on the Overview maintenance summary.
+  const initialTab: DetailTab = requestedTab === 'orders' || requestedTab === 'flights' ? requestedTab : 'overview';
   const [drone, setDrone] = useState<DroneOverviewApi | null>(null);
   const [hubs, setHubs] = useState<HubApi[]>([]);
   const [tab, setTab] = useState<DetailTab>(initialTab);
-  const [maintenance, setMaintenance] = useState<DroneMaintenanceApi | null>(null);
   const [orders, setOrders] = useState<WorkOrderApi[]>([]);
   const [flights, setFlights] = useState<FlightHistoryApi | null>(null);
   const [loading, setLoading] = useState(true);
@@ -134,11 +152,10 @@ export function DroneDetailPage() {
     if (!droneId || tab === 'overview') { setTabLoading(false); setTabResult(null); return; }
     let live = true;
     setTabLoading(true); setTabResult(null);
-    const req = tab === 'maintenance' ? adminOperationsApi.droneMaintenance(droneId) : tab === 'orders' ? adminOperationsApi.droneWorkOrders(droneId) : adminOperationsApi.droneFlights(droneId);
+    const req = tab === 'orders' ? adminOperationsApi.droneWorkOrders(droneId) : adminOperationsApi.droneFlights(droneId);
     void req.then((result) => {
       if (!live) return;
-      if (tab === 'maintenance') setMaintenance(result as DroneMaintenanceApi);
-      else if (tab === 'orders') setOrders(result as WorkOrderApi[]);
+      if (tab === 'orders') setOrders(result as WorkOrderApi[]);
       else setFlights(result as FlightHistoryApi);
       setError(''); setTabResult({ key: tabKey, ok: true });
     }).catch((cause: unknown) => { if (live) { setError(apiError(cause)); setTabResult({ key: tabKey, ok: false }); } }).finally(() => { if (live) setTabLoading(false); });
@@ -246,10 +263,34 @@ export function DroneDetailPage() {
   const ms = drone?.maintenance_status;
   const flight = drone?.flight_activity;
   const readonlyFact = (label: string, content: ReactNode) => <div className="dd-readonly-field"><span className="dd-readonly-label">{label}</span><div className="dd-readonly-control">{content}</div></div>;
-  const renderOrders = (items: WorkOrderApi[]) => <div className="dd-table-scroll"><OperatorTable className="dd-table"><TableHeader><TableRow><TableHead>Work order</TableHead><TableHead>Issue</TableHead><TableHead>Work order status</TableHead><TableHead>Technician</TableHead><TableHead>Updated</TableHead></TableRow></TableHeader><TableBody>
-    {items.map((w) => <TableRow key={w.id}><TableCell><strong>{w.work_order_code}</strong></TableCell><TableCell>{w.issue}</TableCell><TableCell><DetailBadge tone={w.status.toUpperCase() === 'COMPLETED' ? 'green' : 'blue'}>{w.status}</DetailBadge></TableCell><TableCell>{w.technician_name ?? '—'}</TableCell><TableCell>{dateText(w.updated_at)}</TableCell></TableRow>)}
-    {items.length === 0 && <TableRow><TableCell colSpan={5}>No work orders found.</TableCell></TableRow>}
-  </TableBody></OperatorTable></div>;
+  const renderOrders = (items: WorkOrderApi[]) => (
+    <AdminTablePagination totalItems={items.length} filterKey={droneId ?? ''}>{(start, end) => (
+      <div className="dd-table-scroll"><OperatorTable className="dd-table dd-work-orders-table admin-pinned-actions">
+        <TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Work order</TableHead><TableHead>Issue</TableHead><TableHead>Work order status</TableHead><TableHead>Technician</TableHead><TableHead>Updated</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {items.slice(start, end).map((w, i) => {
+            const status = workOrderStatus(w.status);
+            const rawId = String(w.id ?? '').trim();
+            // The existing detail route uses the Work Order primary ID, not its display code.
+            const validId = /^\d+$/.test(rawId) && Number(rawId) > 0;
+            const path = `/admin/operations/maintenance/${encodeURIComponent(rawId)}`;
+            const back = { back: `/admin/network/drones/${encodeURIComponent(droneId ?? '')}?tab=orders` };
+            const code = w.work_order_code || rawId || '—';
+            return <TableRow key={rawId || `${code}:${start + i}`}>
+              <TableCell>{start + i + 1}</TableCell>
+              <TableCell>{validId ? <Link className="dd-work-order-id" to={path} state={back}>{code}</Link> : code}</TableCell>
+              <TableCell>{w.issue || '—'}</TableCell>
+              <TableCell><StatusBadge tone={status.tone}>{status.label}</StatusBadge></TableCell>
+              <TableCell>{w.technician_name ?? '—'}</TableCell>
+              <TableCell>{dateText(w.updated_at)}</TableCell>
+              <TableCell>{validId ? <Link className="text-button dd-action-link" to={path} state={back}>View</Link> : '—'}</TableCell>
+            </TableRow>;
+          })}
+          {items.length === 0 && <TableRow><TableCell colSpan={7}>No work orders found.</TableCell></TableRow>}
+        </TableBody>
+      </OperatorTable></div>
+    )}</AdminTablePagination>
+  );
 
   return <AdminPageShell title={drone?.id ?? droneId ?? 'Drone'} description={drone ? `${drone.model} · ${hubName}` : ''}
     actions={drone && !(isRetiredDrone(drone.status) && !adminActive(drone.admin_state)) ? <ActionButton variant={adminActive(drone.admin_state) ? 'danger' : 'secondary'} disabled={saving || loading || Boolean(droneActivationError(drone.status, drone.admin_state, !adminActive(drone.admin_state)))} onClick={() => void toggleActive()}>{adminActive(drone.admin_state) ? 'Deactivate' : 'Activate'}</ActionButton> : undefined}>
@@ -278,21 +319,21 @@ export function DroneDetailPage() {
             <DetailRow label="Battery level"><span className="inline-flex items-center gap-2">{drone.battery_level_pct == null ? '—' : `${drone.battery_level_pct}%`}
               <button type="button" className="dd-edit-btn" disabled={!drone.installed_battery_id || flying(drone.status)} title={flying(drone.status) ? 'Cannot change battery level while the drone is in flight' : !drone.installed_battery_id ? 'No battery installed' : 'Adjust battery level'} onClick={() => { setBatteryDraft({ pct: drone.battery_level_pct ?? 100, reason: '' }); setError(''); setAdjustingBattery(true); }}><BatteryCharging size={15}/> Adjust</button></span></DetailRow>
             */}
-              {directBatteryId ? <DetailRow label="Assigned battery"><Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(directBatteryId)}`}>{directBatteryId}</Link></DetailRow> : (test.loading || test.partial || test.assignments.length > 0) && <DetailRow label="Assigned battery"><div>
+              {directBatteryId ? <DetailRow label="Assigned battery"><Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(directBatteryId)}`}>{directBatteryId}</Link></DetailRow> : <DetailRow label="Assigned battery"><div>
                 {test.loading && <span className="text-xs text-muted-foreground">Checking work orders…</span>}
                 {test.assignments.map(assignment => <div key={assignment.workOrderId}>
                   <Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(assignment.batteryId)}`}>{assignment.batteryId}</Link>
                   <div className="text-xs font-normal text-muted-foreground">Test · <Link className="dd-inline-link" to={`/admin/operations/maintenance/${encodeURIComponent(assignment.workOrderId)}`}>WO #{assignment.workOrderId}</Link></div>
                 </div>)}
                 {test.partial && <div className="text-xs font-normal text-muted-foreground">Work order lookup incomplete</div>}
+                {!test.loading && !test.partial && test.assignments.length === 0 && <span>Not assigned</span>}
               </div></DetailRow>}
               {drone.installed_battery_id && <DetailRow label="Charge level (%)">{chargeLevel == null ? '—' : <span className="dd-progress-value">{chargeLevel}%<span className="dd-progress" aria-hidden="true"><span style={{ width: `${chargeLevel}%` }} /></span></span>}</DetailRow>}
             </div></DetailCard>
-              <DetailCard title="Maintenance" action={<Link className="dd-action-link" to={`/admin/operations/maintenance?drone=${encodeURIComponent(drone.id)}`} state={{ back: `/admin/network/drones/${encodeURIComponent(drone.id)}` }}>View work orders</Link>}>
+              <DetailCard title="Maintenance" action={<button type="button" className="dd-action-link" onClick={() => setTab('orders')}>View work orders</button>}>
                 <div className="dd-rows">
-                  <DetailRow label="Schedule status">{ms?.schedule_status ?? '—'}</DetailRow>
+                  <DetailRow label="Schedule status"><StatusBadge tone={scheduleTone(ms?.schedule_status)}>{ms?.schedule_status ?? '—'}</StatusBadge></DetailRow>
                   <DetailRow label="Last maintenance">{dateText(ms?.last_maintenance)}</DetailRow>
-                  {/* <DetailRow label="Next maintenance">{dateText(ms?.next_maintenance)}</DetailRow> */}
                   <DetailRow label="Open work orders">{ms?.open_work_orders ?? 0}</DetailRow>
                   <DetailRow label="Completed work orders">{ms?.completed_work_orders ?? 0}</DetailRow>
                 </div>
@@ -311,11 +352,6 @@ export function DroneDetailPage() {
               </div>
             </DetailCard>
           </div>}
-          {tab === 'maintenance' && maintenance && <div className="dd-tab-stack"><div className="dd-grid-two">
-            <DetailCard title="Maintenance overview"><div className="dd-rows"><DetailRow label="Schedule status"><DetailBadge tone={maintenanceTone(maintenance.maintenance_schedule)}>{maintenance.maintenance_schedule}</DetailBadge></DetailRow><DetailRow label="Open work orders">{maintenance.open_work_orders}</DetailRow><DetailRow label="Completed work orders">{maintenance.completed_work_orders}</DetailRow>
-              {Object.entries(maintenance.maintenance_overview ?? {}).filter(([key, v]) => !isSerialField(key) && (typeof v === 'string' || typeof v === 'number')).map(([key, value]) => <DetailRow key={key} label={key.replace(/_/g, ' ')}>{String(value ?? '—')}</DetailRow>)}</div></DetailCard>
-            <DetailCard title="Recent technician records">{renderOrders(maintenance.recent_technician_records ?? [])}</DetailCard>
-          </div></div>}
           {tab === 'orders' && <DetailCard title="Work orders">{renderOrders(orders)}</DetailCard>}
           {tab === 'flights' && flights && <DetailCard title="Flight history"><div className="dd-rows"><DetailRow label="Total flights">{flights.total_flights}</DetailRow><DetailRow label="Flight hours">{flights.flight_hours} h</DetailRow></div><div className="dd-table-scroll"><OperatorTable className="dd-table"><TableHeader><TableRow><TableHead>Flight</TableHead><TableHead>Mission</TableHead><TableHead>Route</TableHead><TableHead>Departure</TableHead><TableHead>Flight status</TableHead></TableRow></TableHeader><TableBody>
             {flights.flights.map((f, i) => <TableRow key={f.flight_code ?? f.flight_id ?? f.id ?? i}><TableCell>{f.flight_code ?? f.flight_id ?? f.id ?? '—'}</TableCell><TableCell>{f.mission_id ?? '—'}</TableCell><TableCell>{f.route ?? '—'}</TableCell><TableCell>{dateText(f.departure ?? f.departed_at)}</TableCell><TableCell>{f.status ?? '—'}</TableCell></TableRow>)}
