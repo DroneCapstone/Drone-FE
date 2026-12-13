@@ -1,3 +1,4 @@
+import { batteryOperationalStatus, batteryLifecycleStatus } from '../../utils/adminBatteryStatus';
 import { validBatteryChargeLevel } from '../../utils/adminBatteryCharge';
 import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { AssetHistoryLinks } from '../operations/HistoryUI';
@@ -29,8 +30,8 @@ export function BatteryDetailPage() {
   }, [batteryId]);
   const chargeLevel = validBatteryChargeLevel(battery?.charge_level_pct);
   const hub = hubs.find((item) => item.id === battery?.current_hub_id);
-  const operational = battery?.available_status ?? (battery?.drone_id != null ? 'Installed' : battery?.status) ?? '—';
-  const lifecycle = battery?.lifecycle_status ?? battery?.status ?? '—';
+  const operational = battery ? batteryOperationalStatus(battery) : '—';
+  const lifecycle = battery ? batteryLifecycleStatus(battery) : '—';
   return <AdminPageShell title={battery?.id ?? batteryId ?? 'Battery'} description={`${battery?.battery_model ?? 'Battery'} · ${hub?.name ?? 'Unassigned'}`} hideSectionTabs>
     <div className="admin-battery-detail">
       <div className="abd-back"><Link to="/admin/network/batteries"><ArrowLeft size={16}/>Back to Batteries</Link></div>
@@ -45,10 +46,11 @@ export function BatteryDetailPage() {
           <div><dt>Assigned Hub</dt><dd>{hub ? <Link className="abd-link" to={`/admin/network/hubs/${hub.id}`}>{hub.name}<ExternalLink size={12}/></Link> : 'Not assigned'}</dd></div>
         </dl></section>
         <section className="abd-card"><h2>Status &amp; assignment</h2><dl className="abd-data">
-          <div><dt>Operational status</dt><dd><StatusBadge tone={operational.toUpperCase() === 'READY' ? 'success' : 'warning'}>{operational}</StatusBadge></dd></div>
+          <div><dt>Operational status</dt><dd><StatusBadge tone={operational === 'Ready' ? 'success' : operational === '—' ? 'neutral' : 'warning'}>{operational}</StatusBadge></dd></div>
           <div><dt>Lifecycle status</dt><dd><StatusBadge tone={lifecycle.toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{lifecycle}</StatusBadge></dd></div>
           <div><dt>Installed on Drone</dt><dd>{battery.drone_id != null ? <Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(String(battery.drone_id))}`}>{String(battery.drone_id)}<ExternalLink size={12}/></Link> : 'Not installed'}</dd></div>
           <div><dt>Charge level (%)</dt><dd>{chargeLevel == null ? '—' : `${chargeLevel}%`}</dd></div>
+          <div><dt>Days until expiry</dt><dd>{typeof battery.days_until_expiry === 'number' && Number.isFinite(battery.days_until_expiry) ? `${battery.days_until_expiry} days` : '—'}</dd></div>
           <div><dt>Last charged</dt><dd>{formatAdminDateTime(battery.last_charged_at)}</dd></div>
         </dl></section>
       </div>}

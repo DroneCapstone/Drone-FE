@@ -1,3 +1,4 @@
+import { lifecycleStatusLabel } from '../../../utils/batteryLifecycle';
 import { invalidateAdminReads } from '../api/adminHttp';
 import { OperatorLoadingState } from '../../operator/components/OperatorLoadingState';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -40,6 +41,16 @@ function groupMissionStatuses(items: Record<string, number>): Record<string, num
   if (completed !== undefined) {
     grouped.delete('Completed');
     return Object.fromEntries([['Completed', completed], ...grouped]);
+  }
+  return Object.fromEntries(grouped);
+}
+
+function groupBatteryLifecycleStatuses(items: Record<string, number>): Record<string, number> {
+  const grouped = new Map<string, number>();
+  for (const [status, count] of Object.entries(items)) {
+    if (!Number.isFinite(count)) continue;
+    const label = lifecycleStatusLabel(status);
+    grouped.set(label, (grouped.get(label) ?? 0) + count);
   }
   return Object.fromEntries(grouped);
 }
@@ -187,14 +198,14 @@ export function AdminDashboardPage() {
 
         <div className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-3">
           <ChartPanel title="Fleet distribution"
-          /* subtitle={`Average utilization: ${data.fleet.avg_utilization_pct}%`} */
+            /* subtitle={`Average utilization: ${data.fleet.avg_utilization_pct}%`} */
           >
             <DonutChart items={data.fleet.by_status} centerValue={data.fleet.total_drones} centerLabel="Drones" />
           </ChartPanel>
           <ChartPanel title="Battery distribution"
-          /* subtitle={`Average charge: ${data.batteries.avg_charge_pct}%`} */
+            /* subtitle={`Average charge: ${data.batteries.avg_charge_pct}%`} */
           >
-            <DonutChart items={data.batteries.by_status} centerValue={data.batteries.total} centerLabel="Batteries" />
+            <DonutChart items={groupBatteryLifecycleStatuses(data.batteries.by_status)} centerValue={data.batteries.total} centerLabel="Batteries" />
           </ChartPanel>
           <ChartPanel title="Users by role" subtitle={`${data.users.active} active · ${data.users.inactive} inactive`}>
             <DonutChart items={data.users.by_role} centerValue={data.users.total} centerLabel="Users" />
@@ -212,7 +223,7 @@ export function AdminDashboardPage() {
               <div className="rounded-lg bg-[var(--surface-2)] p-3"><ShieldAlert size={17} className="mb-2 text-[#DC2626]" /><strong className="block text-2xl text-[var(--text)]">{data.alerts.open_incidents}</strong><span className="text-xs text-[var(--muted)]">Open incidents</span></div>
               <div className="rounded-lg bg-[var(--surface-2)] p-3"><Bell size={17} className="mb-2 text-[#2563EB]" /><strong className="block text-2xl text-[var(--text)]">{data.alerts.total_audit_logs}</strong><span className="text-xs text-[var(--muted)]">Audit events</span></div>
             </div>
-            {/* <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]"><span className="inline-flex items-center gap-1.5"><TrendingUp size={14} /> Operational summary</span><span className="inline-flex items-center gap-1.5"><BatteryCharging size={14} /> {data.batteries.total} registered batteries</span><span className="inline-flex items-center gap-1.5"><Activity size={14} /> {data.revenue.pending_payments ? money(data.revenue.pending_payments) : '0 VND'} pending payments</span></div> */}
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]"><span className="inline-flex items-center gap-1.5"><TrendingUp size={14} /> Operational summary</span><span className="inline-flex items-center gap-1.5"><BatteryCharging size={14} /> {data.batteries.total} registered batteries</span><span className="inline-flex items-center gap-1.5"><Activity size={14} /> {data.revenue.pending_payments ? money(data.revenue.pending_payments) : '0 VND'} pending payments</span></div>
           </ChartPanel>
         </div>
 

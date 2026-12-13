@@ -1,3 +1,4 @@
+import { lifecycleStatusLabel } from "../../../utils/batteryLifecycle";
 import { TechnicianLoadingState } from "../components/TechnicianLoadingState";
 import {
   type ReactNode,
@@ -275,7 +276,7 @@ export function BatteryDetailPage() {
               description=""
               icon={<Cpu size={17} />}
             >
-              <InfoRow label="Lifecycle status" value={battery.lifecycleStatus ?? "—"} />
+              <InfoRow label="Lifecycle status" value={lifecycleStatusLabel(battery.lifecycleStatus)} />
               <InfoRow
                 label="Days until expiry"
                 value={battery.daysUntilExpiry !== undefined ? `${battery.daysUntilExpiry} days` : "—"}
