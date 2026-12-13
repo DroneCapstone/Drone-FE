@@ -1,3 +1,8 @@
+import { ActionButton } from '../../../../components/ui/ActionButton';
+import { useAdminConfirm } from '../../components/AdminConfirmDialog';
+import { adminRequest } from '../../api/adminOperationsApi';
+import { batteryRetirementError, batteryRetirementConfirmed } from '../../utils/adminRetirementGuards';
+import { verifyBatteryCanRetire } from '../../utils/adminBatteryRetirement';
 import { useTestAssignments } from '../../utils/adminWorkOrderAssignment';
 import { batteryOperationalStatus, batteryLifecycleStatus } from '../../utils/adminBatteryStatus';
 import { validBatteryChargeLevel } from '../../utils/adminBatteryCharge';
@@ -12,9 +17,13 @@ import { AdminPageShell } from '../../components/AdminPageShell';
 import { adminOperationsApi, apiError, type BatteryApi, type HubApi } from '../../api/adminOperationsApi';
 import './BatteryDetailPage.css';
 
-/** Read-only Backend battery view. Technician owns physical installation and verification. */
+/** Admin retirement uses the existing API; Technician owns physical installation and verification. */
 export function BatteryDetailPage() {
   const { batteryId } = useParams();
+  const confirmAction = useAdminConfirm();
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [uncertain, setUncertain] = useState(false);
   const [battery, setBattery] = useState<BatteryApi | null>(null);
   const [hubs, setHubs] = useState<HubApi[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,7 +31,7 @@ export function BatteryDetailPage() {
   useEffect(() => {
     if (!batteryId) return;
     let live = true;
-    setBattery(null); setLoading(true);
+    setBattery(null); setLoading(true); setNotice(''); setUncertain(false);
     void Promise.all([adminOperationsApi.battery(batteryId), adminOperationsApi.hubs()])
       .then(([data, hs]) => { if (live) { setBattery(data); setHubs(hs); setError(''); } })
       .catch((cause: unknown) => { if (live) setError(apiError(cause)); })
@@ -35,11 +44,37 @@ export function BatteryDetailPage() {
   const lifecycle = battery ? batteryLifecycleStatus(battery) : '—';
   const directDroneId = String(battery?.drone_id ?? '').trim();
   const test = useTestAssignments('battery', batteryId, Boolean(battery && battery.id === batteryId && !directDroneId && operational === 'In Use' && lifecycle !== 'Inactive'), battery);
-  return <AdminPageShell title={battery?.id ?? batteryId ?? 'Battery'} description={`${battery?.battery_model ?? 'Battery'} · ${hub?.name ?? 'Unassigned'}`} hideSectionTabs>
+  const retirementBlocked = battery ? batteryRetirementError(battery) : 'Battery details unavailable.';
+  async function retireBattery() {
+    if (!battery || battery.id !== batteryId || saving || loading || uncertain || retirementBlocked) return;
+    const id = battery.id;
+    if (!(await confirmAction({ title: 'Deactivate battery', message: 'Confirm that this battery is damaged or permanently unsuitable for service. Ensure it has been physically taken out of use. Deactivation cannot be undone here. This action does not request a replacement or delete history.', confirmLabel: 'Deactivate battery' }))) return;
+    setSaving(true); setError(''); setNotice('');
+    let attempted = false;
+    try {
+      const latest = await verifyBatteryCanRetire(id);
+      attempted = true;
+      // Existing PUT contract exposes status, not lifecycle_status or retirement_reason.
+      // Backend must accept Retired and confirm an inactive lifecycle; no local fake status.
+      await adminOperationsApi.updateBattery(latest.id, { status: 'Retired' });
+      const verified = await adminRequest<BatteryApi>(`/admin/fleet/batteries/${encodeURIComponent(id)}`, { signal: new AbortController().signal });
+      if (verified.id !== id) throw new Error('Battery identifier does not match.');
+      setBattery(verified);
+      if (!batteryRetirementConfirmed(verified)) throw new Error('Backend did not confirm deactivation in the lifecycle status. Check the battery before further use; do not retry automatically.');
+      setNotice('Battery deactivated successfully.');
+    } catch (cause) {
+      if (attempted) setUncertain(true);
+      setError(apiError(cause));
+    } finally { setSaving(false); }
+  }
+  return <AdminPageShell title={battery?.id ?? batteryId ?? 'Battery'} description={`${battery?.battery_model ?? 'Battery'} · ${hub?.name ?? 'Unassigned'}`} hideSectionTabs actions={battery && lifecycle === 'Active' ? <ActionButton variant="danger" disabled={saving || loading || uncertain || Boolean(retirementBlocked)} onClick={() => void retireBattery()}>{saving ? 'Checking…' : 'Deactivate battery'}</ActionButton> : undefined}>
+    <Link className="mb-4 inline-flex items-center gap-2 text-sm text-orange-600" to="/admin/network/batteries"><ArrowLeft size={15} />Back to Batteries</Link>
     <div className="admin-battery-detail">
-      <div className="abd-back"><Link to="/admin/network/batteries"><ArrowLeft size={16}/>Back to Batteries</Link></div>
       {loading && <OperatorLoadingState label="Loading battery details…" compact />}
       {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+      {notice && <p role="status" className="mb-3 text-sm text-green-600">{notice}</p>}
+      {battery && lifecycle === 'Active' && retirementBlocked && <p className="mb-3 text-xs text-muted-foreground">Deactivation unavailable: {retirementBlocked}</p>}
+      {uncertain && <p className="mb-3 text-sm">Refresh this page to verify the current Backend status before making another change.</p>}
       {battery && <AssetHistoryLinks kind="battery" id={battery.id}/>}
       {battery && <div className="abd-grid">
         <section className="abd-card"><h2>Battery information</h2><dl className="abd-data">

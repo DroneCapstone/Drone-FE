@@ -27,6 +27,7 @@ export function batteryOperationalStatus(battery: BatteryStatusFields): string {
 export function batteryLifecycleStatus(battery: BatteryStatusFields): string {
   const explicit = battery.lifecycle_status?.trim();
   const legacy = battery.status?.trim();
+  if (statusKey(explicit || legacy || '') === 'EXPIRED') return 'Inactive';
   if (explicit) return lifecycleStatusLabel(explicit);
   return isKnownLifecycleStatus(legacy) ? lifecycleStatusLabel(legacy) : '—';
 }

@@ -1,3 +1,4 @@
+import { droneActivationError, isRetiredDrone } from '../../utils/adminRetirementGuards';
 import { useTestAssignments } from '../../utils/adminWorkOrderAssignment';
 import { validBatteryChargeLevel } from '../../utils/adminBatteryCharge';
 import { formatAdminDateTime } from '../../utils/adminDateTime';
@@ -219,12 +220,21 @@ export function DroneDetailPage() {
   }
   */
   async function toggleActive() {
-    if (!drone || saving) return;
-    if (adminActive(drone.admin_state) && flying(drone.status)) { setError('Cannot deactivate a Drone in flight.'); return; }
-    if (!(await confirmAction({ title: `${adminActive(drone.admin_state) ? 'Deactivate' : 'Activate'} drone`, message: `Confirm ${adminActive(drone.admin_state) ? 'deactivation' : 'activation'} of ${drone.id}?`, confirmLabel: `${adminActive(drone.admin_state) ? 'Deactivate' : 'Activate'}` }))) return;
-    setSaving(true); setError('');
+    if (!drone || saving || loading || drone.id !== droneId) return;
+    const activate = !adminActive(drone.admin_state);
+    const blocked = droneActivationError(drone.status, drone.admin_state, activate);
+    if (blocked) { setError(blocked); return; }
+    const label = activate ? 'Activate' : 'Deactivate';
+    if (!(await confirmAction({ title: `${label} drone`, message: `Confirm ${label.toLowerCase()} of ${drone.id}?`, confirmLabel: label }))) return;
+    setSaving(true); setError(''); setNotice('');
     try {
-      await adminOperationsApi.setDroneActive(drone.id, !adminActive(drone.admin_state));
+      const latest = await adminRequest<DroneOverviewApi>(`/admin/fleet/drones/${encodeURIComponent(drone.id)}`, { signal: new AbortController().signal });
+      if (latest.id !== drone.id || adminActive(latest.admin_state) !== adminActive(drone.admin_state)) {
+        throw new Error('Drone activation status has changed. Reload and review the details.');
+      }
+      const latestError = droneActivationError(latest.status, latest.admin_state, activate);
+      if (latestError) { setDrone(latest); throw new Error(latestError); }
+      await adminOperationsApi.setDroneActive(drone.id, activate);
       setNotice('Drone availability updated successfully.'); await refresh();
     } catch (cause) { setError(apiError(cause)); }
     finally { setSaving(false); }
@@ -242,7 +252,7 @@ export function DroneDetailPage() {
   </TableBody></OperatorTable></div>;
 
   return <AdminPageShell title={drone?.id ?? droneId ?? 'Drone'} description={drone ? `${drone.model} · ${hubName}` : ''}
-    actions={drone ? <ActionButton variant={adminActive(drone.admin_state) ? 'danger' : 'secondary'} disabled={saving || (adminActive(drone.admin_state) && flying(drone.status))} onClick={() => void toggleActive()}>{adminActive(drone.admin_state) ? 'Deactivate' : 'Activate'}</ActionButton> : undefined}>
+    actions={drone && !(isRetiredDrone(drone.status) && !adminActive(drone.admin_state)) ? <ActionButton variant={adminActive(drone.admin_state) ? 'danger' : 'secondary'} disabled={saving || loading || Boolean(droneActivationError(drone.status, drone.admin_state, !adminActive(drone.admin_state)))} onClick={() => void toggleActive()}>{adminActive(drone.admin_state) ? 'Deactivate' : 'Activate'}</ActionButton> : undefined}>
     <Link className="mb-4 inline-flex items-center gap-2 text-sm text-orange-600" to="/admin/network/drones"><ArrowLeft size={15} />Back to Drones</Link>
     <div className="admin-drone-detail">
       {loading && <OperatorLoadingState label="Loading drone details…" compact />}

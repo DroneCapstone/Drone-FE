@@ -113,3 +113,81 @@
 .ah-evidence-dialog .ah-original-link{border:0;background:transparent;color:var(--orange,#f97316);padding:0;font:inherit;font-size:12px;cursor:pointer}
 .ah-evidence-dialog .ah-original-link:hover{text-decoration:underline}
 .ah-evidence-dialog .ah-photo-preparing{color:var(--muted);font-size:12px}
+
+/* Work Orders: use the same natural-width table, density and sticky edge
+   as Operator Flight Missions. Keep Status pinned alongside Action. */
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table {
+    --wo-action-width: 88px;
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table :is(th, td) {
+    box-sizing: border-box;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table :is(th, td):not([colspan]) > a {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+/* Same numbered-column geometry as Operator MissionTable. */
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table :is(th:first-child, td:first-child:not([colspan])) {
+    width: 52px;
+    min-width: 52px;
+    padding-left: 8px;
+    padding-right: 8px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table :is(th:last-child, td:last-child:not([colspan])) {
+    width: var(--wo-action-width);
+    min-width: var(--wo-action-width);
+    max-width: var(--wo-action-width);
+    position: sticky;
+    right: 0;
+    background: var(--surface);
+    z-index: 2;
+    box-shadow: none;
+}
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table :is(th:nth-last-child(2), td:nth-last-child(2):not([colspan])) {
+    position: sticky;
+    right: var(--wo-action-width);
+    background: var(--surface);
+    z-index: 2;
+    /* Keep pinned columns visually seamless with the rest of the table. */
+    box-shadow: none;
+    border-left: 0;
+}
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table th:nth-last-child(-n+2) {
+    z-index: 3;
+}
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table tr:hover td:nth-last-child(-n+2):not([colspan]) {
+    background: var(--surface-2);
+}
+/* Single scroll area, always left-to-right; no nested scrollbars. */
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-scroll {
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+}
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-scroll > [data-slot='table-container'] {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    direction: ltr;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+/* Center the narrow action column without changing the other table headings. */
+.admin-workspace .main-column .admin-typography .admin-history .ah-work-orders-table :is(th:last-child, td:last-child:not([colspan])) {
+    text-align: center;
+}

@@ -291,6 +291,7 @@ export function AdminMaintenancePage() {
         {q.data && <>
             <Partial partial={q.data.partial||alerts.data?.partial||!!alerts.error}/>
             <HistoryTable<HistoryWork>
+                className="ah-work-orders-table"
                 headers={['No.', 'Work Order', 'Drone', 'Hub', 'Source', 'Technician', 'Created at', 'Completed at', 'Work order status', 'Action']}
                 items={items} filterKey={loc.search + f.search + f.status + f.from + f.to}
                 empty={q.loading ? 'Loading work orders…' : incomplete ? 'No matching work orders in the loaded records.' : 'No work orders found.'}

@@ -25,7 +25,7 @@ const statusTone = (status: string): 'success' | 'info' | 'warning' | 'neutral' 
 
 type AddDroneDraft = {
   name: string; model: string; payloadKg: string;
-  maxSpeed: string; hubId: string; status: 'Available' | 'Maintenance' | 'Retired';
+  maxSpeed: string; hubId: string; status: 'Available' | 'Maintenance';
 };
 const emptyAddDroneDraft: AddDroneDraft = {
   name: '', model: '', payloadKg: '', maxSpeed: '',
@@ -56,6 +56,7 @@ export function DronesPage() {
   async function addDrone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (addSaving) return;
+    if (!['Available', 'Maintenance'].includes(addDraft.status)) { setAddError('A new drone cannot be retired.'); return; }
     const model = addDraft.model.trim();
     const payload = Number(addDraft.payloadKg);
     const speed = Number(addDraft.maxSpeed);
@@ -158,7 +159,7 @@ export function DronesPage() {
               {hubs.filter((item) => String(item.status ?? '').toUpperCase() === 'ACTIVE').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </AdminSelect></label>
             <label><span>Operational status</span><AdminSelect value={addDraft.status} onChange={(e) => setAddDraft({ ...addDraft, status: e.target.value as AddDroneDraft['status'] })}>
-              <option value="Available">Available</option><option value="Maintenance">Maintenance</option><option value="Retired">Retired</option>
+              <option value="Available">Available</option><option value="Maintenance">Maintenance</option>
             </AdminSelect></label>
             {addError && <p className="sm:col-span-2 text-sm text-red-500" role="alert">{addError}</p>}
           </div>

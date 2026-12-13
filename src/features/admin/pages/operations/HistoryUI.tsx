@@ -98,7 +98,19 @@ export function HistoryTable<T>({ headers, items, render, toolbar, empty = 'No r
     empty?: string;
     className?: string;
     filterKey?: string;
-}) { const [page, setPage] = useState(1); useEffect(() => setPage(1), [filterKey]); const current = Math.min(page, Math.max(1, Math.ceil(items.length / OPERATOR_PAGE_SIZE))); return <OperatorPanel className="flush-panel ah-table-panel">{toolbar}<div className="table-wrap"><OperatorTable className={`admin-pinned-actions ${className}`}><TableHeader><TableRow>{headers.map(h => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader><TableBody>{items.slice((current - 1) * OPERATOR_PAGE_SIZE, current * OPERATOR_PAGE_SIZE).map((r, i) => render(r, (current - 1) * OPERATOR_PAGE_SIZE + i))}{!items.length && <TableRow><TableCell colSpan={headers.length} className="ah-empty">{empty}</TableCell></TableRow>}</TableBody></OperatorTable></div><OperatorPagination currentPage={current} totalItems={items.length} onPageChange={setPage} itemLabel="records"/></OperatorPanel>; }
+}) {
+    const [page, setPage] = useState(1);
+    const tableWrap = useRef<HTMLDivElement>(null);
+    const workOrders = className === 'ah-work-orders-table';
+    useEffect(() => setPage(1), [filterKey]);
+    const current = Math.min(page, Math.max(1, Math.ceil(items.length / OPERATOR_PAGE_SIZE)));
+    useEffect(() => {
+        if (workOrders) {
+            const container = tableWrap.current?.querySelector<HTMLElement>('[data-slot="table-container"]');
+            if (container) container.scrollLeft = 0;
+        }
+    }, [workOrders, filterKey, current]);
+    return <OperatorPanel className="flush-panel ah-table-panel">{toolbar}<div ref={tableWrap} className={`table-wrap${workOrders ? ' ah-work-orders-scroll' : ''}`}><OperatorTable className={`admin-pinned-actions ${className}`}><TableHeader><TableRow>{headers.map(h => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader><TableBody>{items.slice((current - 1) * OPERATOR_PAGE_SIZE, current * OPERATOR_PAGE_SIZE).map((r, i) => render(r, (current - 1) * OPERATOR_PAGE_SIZE + i))}{!items.length && <TableRow><TableCell colSpan={headers.length} className="ah-empty">{empty}</TableCell></TableRow>}</TableBody></OperatorTable></div><OperatorPagination currentPage={current} totalItems={items.length} onPageChange={setPage} itemLabel="records"/></OperatorPanel>; }
 export function Facts({ values }: {
     values: [
         string,
