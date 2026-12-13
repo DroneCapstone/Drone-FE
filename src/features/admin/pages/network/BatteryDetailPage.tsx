@@ -1,3 +1,5 @@
+import { validBatteryChargeLevel } from '../../utils/adminBatteryCharge';
+import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { AssetHistoryLinks } from '../operations/HistoryUI';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useState } from 'react';
@@ -25,6 +27,7 @@ export function BatteryDetailPage() {
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [batteryId]);
+  const chargeLevel = validBatteryChargeLevel(battery?.charge_level_pct);
   const hub = hubs.find((item) => item.id === battery?.current_hub_id);
   const operational = battery?.available_status ?? (battery?.drone_id != null ? 'Installed' : battery?.status) ?? '—';
   const lifecycle = battery?.lifecycle_status ?? battery?.status ?? '—';
@@ -45,8 +48,8 @@ export function BatteryDetailPage() {
           <div><dt>Operational status</dt><dd><StatusBadge tone={operational.toUpperCase() === 'READY' ? 'success' : 'warning'}>{operational}</StatusBadge></dd></div>
           <div><dt>Lifecycle status</dt><dd><StatusBadge tone={lifecycle.toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{lifecycle}</StatusBadge></dd></div>
           <div><dt>Installed on Drone</dt><dd>{battery.drone_id != null ? <Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(String(battery.drone_id))}`}>{String(battery.drone_id)}<ExternalLink size={12}/></Link> : 'Not installed'}</dd></div>
-          <div><dt>Charge level</dt><dd>{battery.charge_level_pct == null ? '—' : `${battery.charge_level_pct}%`}</dd></div>
-          <div><dt>Last charged</dt><dd>{battery.last_charged_at ? new Date(battery.last_charged_at).toLocaleString('en-GB') : '—'}</dd></div>
+          <div><dt>Charge level (%)</dt><dd>{chargeLevel == null ? '—' : `${chargeLevel}%`}</dd></div>
+          <div><dt>Last charged</dt><dd>{formatAdminDateTime(battery.last_charged_at)}</dd></div>
         </dl></section>
       </div>}
     </div>

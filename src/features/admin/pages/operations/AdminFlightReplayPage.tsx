@@ -260,11 +260,11 @@ function FlightReplayMap({ points, checkpoints, incidents, elapsed, follow, onLe
         const src = map.getSource('flight-history-travelled') as maplibregl.GeoJSONSource | undefined;
         src?.setData(data);
     }, [points, elapsed, timeStart, follow, current]);
-    return <div className="fh-replay-map-wrap"><div className="fh-replay-map" ref={container} aria-label="MapTiler historical flight route"/>
-    {!KEY && <div className="fh-map-message">Map is unavailable. Please check the map configuration.</div>}
-    {mapError && <div className="fh-map-message" role="alert">{mapError}</div>}
-    <div className="fh-map-caption">Historical playback · Streets map · GPS recorded route</div>
-  </div>;
+    return <div className="fh-replay-map-wrap"><div className="fh-replay-map" ref={container} aria-label="MapTiler historical flight route" />
+        {!KEY && <div className="fh-map-message">Map is unavailable. Please check the map configuration.</div>}
+        {mapError && <div className="fh-map-message" role="alert">{mapError}</div>}
+        <div className="fh-map-caption">Historical playback · Streets map · GPS recorded route</div>
+    </div>;
 }
 export function AdminFlightReplayPage() {
     const { missionId = '' } = useParams();
@@ -294,32 +294,38 @@ export function AdminFlightReplayPage() {
     const cursor = useRef(elapsed), frameTime = useRef<number | null>(null);
     useEffect(() => { cursor.current = elapsed; }, [elapsed]);
     useEffect(() => { setElapsed(0); cursor.current = 0; setPlaying(false); setFollow(false); }, [missionId, telemetry.data]);
-    useEffect(() => { if (!playing || duration <= 0)
-        return; let frame = 0; const tick = (now: number) => { const delta = frameTime.current == null ? 0 : Math.min(250, now - frameTime.current); frameTime.current = now; const next = Math.min(duration, cursor.current + delta * speed); cursor.current = next; setElapsed(next); if (next >= duration) {
-        setPlaying(false);
-        return;
-    } frame = requestAnimationFrame(tick); }; frame = requestAnimationFrame(tick); return () => { cancelAnimationFrame(frame); frameTime.current = null; }; }, [playing, speed, duration]);
+    useEffect(() => {
+        if (!playing || duration <= 0)
+            return; let frame = 0; const tick = (now: number) => {
+                const delta = frameTime.current == null ? 0 : Math.min(250, now - frameTime.current); frameTime.current = now; const next = Math.min(duration, cursor.current + delta * speed); cursor.current = next; setElapsed(next); if (next >= duration) {
+                    setPlaying(false);
+                    return;
+                } frame = requestAnimationFrame(tick);
+            }; frame = requestAnimationFrame(tick); return () => { cancelAnimationFrame(frame); frameTime.current = null; };
+    }, [playing, speed, duration]);
     const seek = (ms: number) => { const next = Math.max(0, Math.min(duration, ms)); cursor.current = next; setElapsed(next); };
     const swapEvents = useMemo(() => (swaps.data?.items ?? []).filter(s => s.mission === missionId).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), [swaps.data, missionId]);
-    const currentSwap = swapEvents.filter(s => s.at && Date.parse(s.at) <= firstMs + elapsed).at(-1);
-    const recordedBattery = selected?.row.raw.battery_id;
-    const batteryId = currentSwap && (!selected || Date.parse(currentSwap.at) > millis(selected.row)) ? currentSwap.battery : typeof recordedBattery === 'string' ? recordedBattery : currentSwap?.battery || '';
+    // const currentSwap = swapEvents.filter(s => s.at && Date.parse(s.at) <= firstMs + elapsed).at(-1);
+    // const recordedBattery = selected?.row.raw.battery_id;
+    // const batteryId = currentSwap && (!selected || Date.parse(currentSwap.at) > millis(selected.row)) ? currentSwap.battery : typeof recordedBattery === 'string' ? recordedBattery : currentSwap?.battery || '';
     const m = mission.data;
     return <HistoryShell title="Flight playback" back={back} refresh={() => { mission.reload(); checkpoints.reload(); telemetry.reload(); swaps.reload(); incidentQuery.reload(); }}><div className="flight-history-screen"><div className="fh-card fh-playback-panel">
-    <header className="fh-playback-header"><div><h2>{missionId}</h2>{m && <p>{m.drone || '—'} · {name(m.origin)} → {name(m.destination)}</p>}</div><Link className="fh-button" to={detailPath('missions', missionId) + loc.search} state={{ back: loc.pathname + loc.search }}>Mission details</Link></header>
-    <LoadState {...mission} label="Checking flight status…"/>{m && !replayAllowed && <div className="fh-empty"><strong>Flight replay unavailable</strong><p>This mission has no confirmed historical flight.</p></div>}
-    {replayAllowed && <><LoadState {...telemetry} label="Loading recorded flight…"/>{telemetry.data && (!hasReplayableTelemetry(points) ? <div className="fh-empty"><strong>Flight recording unavailable</strong><p>Fewer than two valid recorded GPS points.</p></div> : <>
-      <FlightReplayMap points={points} checkpoints={recordedCheckpoints} incidents={replayIncidents} elapsed={elapsed} follow={follow} onLeaveFollow={() => setFollow(false)}/>
-      <div className="fh-player"><div className="fh-player-buttons"><button type="button" className="fh-button" onClick={() => { if (elapsed >= duration)
-                seek(0); setPlaying(v => !v); }}>{playing ? 'Ⅱ Pause' : '▶ Play'}</button><button type="button" className="fh-button" onClick={() => { seek(0); setPlaying(false); }}>↺ Reset</button><button type="button" className={`fh-button ${follow ? 'fh-button-active' : ''}`} onClick={() => setFollow(v => !v)}>{follow ? '✓ Following' : 'Follow drone'}</button></div>
-      <div className="fh-player-timeline"><span>{clock(firstMs + elapsed)}</span><input type="range" aria-label="Flight playback timeline" min={0} max={Math.max(1, duration)} step={100} value={elapsed} onChange={e => seek(Number(e.target.value))}/><span>{clock(firstMs + duration)}</span></div><div className="fh-speed-control"><span>Speed</span><DropdownSelect value={String(speed)} options={[1, 2, 4, 8, 16, 32].map(v => ({ value: String(v), label: `${v}×` }))} onChange={v => setSpeed(Number(v))} ariaLabel="Flight replay speed" className="w-[80px] !h-8 !text-xs"/></div></div>
-      <ReplayIncidentEvents events={replayIncidents} firstMs={firstMs} duration={duration} unavailable={Boolean(incidentQuery.error)} onSeek={ms => { setPlaying(false); seek(ms); }}/>
-      {/* {gapCount > 0 && <div className="fh-warning" role="status">{gapCount} telemetry gap{gapCount > 1 ? 's' : ''} detected (over 30 seconds). Missing GPS intervals are not interpolated.</div>} */}
-      <div className="fh-replay-metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))' }}>
-        {/* <div><small>Recorded points</small><strong>{points.length}</strong></div> */}
-        {/* <div><small>GPS distance</small><strong>{distance.toFixed(2)} km</strong></div> */}
-        <div><small>Speed</small><strong>{format(selected?.row.speedKmh, ' km/h')}</strong></div><div><small>Altitude</small><strong>{format(selected?.row.altitudeM, ' m')}</strong></div><div><small>Battery</small><strong>{selected?.row.batteryPct != null ? format(selected.row.batteryPct, '%') : format(selected?.row.batteryVoltage, ' V')}</strong></div><div><small>Energy</small><strong>{format(selected?.row.energyConsumedWh, ' Wh')}</strong></div></div>
-      <div className="ah-replay-events"><h2>Battery history</h2><div className="ah-current-battery">Recorded battery: {batteryId ? <Link className="ah-id" to={`/admin/network/batteries/${encodeURIComponent(batteryId)}`}>{batteryId}</Link> : '—'}</div><LoadState {...swaps} label="Loading battery history…"/><Partial partial={swaps.data?.partial}/>{swaps.data && (swapEvents.length ? swapEvents.map(s => { const at = Date.parse(s.at), inWindow = Number.isFinite(at) && at >= firstMs && at <= firstMs + duration; return <div className="ah-event" key={`${s.leg}:${s.at}:${s.battery}`}><span>{dateText(s.at)}</span><div><strong>{s.fromName||name(s.from)}</strong><small>{s.action} · {s.battery} · {pct(s.startPct)}</small></div>{inWindow ? <button className="fh-button" onClick={() => { setPlaying(false); seek(at - firstMs); }}>Go to</button> : <span className="ah-muted">Outside recording</span>}</div>; }) : <p className="ah-muted">No recorded battery history found.</p>)}<LoadState {...checkpoints} label="Loading checkpoints…"/></div>
-    </>)}</>}
-  </div></div></HistoryShell>;
+        <header className="fh-playback-header"><div><h2>{missionId}</h2>{m && <p>{m.drone || '—'} · {name(m.origin)} → {name(m.destination)}</p>}</div><Link className="fh-button" to={detailPath('missions', missionId) + loc.search} state={{ back: loc.pathname + loc.search }}>Mission details</Link></header>
+        <LoadState {...mission} label="Checking flight status…" />{m && !replayAllowed && <div className="fh-empty"><strong>Flight replay unavailable</strong><p>This mission has no confirmed historical flight.</p></div>}
+        {replayAllowed && <><LoadState {...telemetry} label="Loading recorded flight…" />{telemetry.data && (!hasReplayableTelemetry(points) ? <div className="fh-empty"><strong>Flight recording unavailable</strong><p>Fewer than two valid recorded GPS points.</p></div> : <>
+            <FlightReplayMap points={points} checkpoints={recordedCheckpoints} incidents={replayIncidents} elapsed={elapsed} follow={follow} onLeaveFollow={() => setFollow(false)} />
+            <div className="fh-player"><div className="fh-player-buttons"><button type="button" className="fh-button" onClick={() => {
+                if (elapsed >= duration)
+                    seek(0); setPlaying(v => !v);
+            }}>{playing ? 'Ⅱ Pause' : '▶ Play'}</button><button type="button" className="fh-button" onClick={() => { seek(0); setPlaying(false); }}>↺ Reset</button><button type="button" className={`fh-button ${follow ? 'fh-button-active' : ''}`} onClick={() => setFollow(v => !v)}>{follow ? '✓ Following' : 'Follow drone'}</button></div>
+                <div className="fh-player-timeline"><span>{clock(firstMs + elapsed)}</span><input type="range" aria-label="Flight playback timeline" min={0} max={Math.max(1, duration)} step={100} value={elapsed} onChange={e => seek(Number(e.target.value))} /><span>{clock(firstMs + duration)}</span></div><div className="fh-speed-control"><span>Speed</span><DropdownSelect value={String(speed)} options={[1, 2, 4, 8, 16, 32].map(v => ({ value: String(v), label: `${v}×` }))} onChange={v => setSpeed(Number(v))} ariaLabel="Flight replay speed" className="w-[80px] !h-8 !text-xs" /></div></div>
+            <ReplayIncidentEvents events={replayIncidents} firstMs={firstMs} duration={duration} unavailable={Boolean(incidentQuery.error)} onSeek={ms => { setPlaying(false); seek(ms); }} />
+            {/* {gapCount > 0 && <div className="fh-warning" role="status">{gapCount} telemetry gap{gapCount > 1 ? 's' : ''} detected (over 30 seconds). Missing GPS intervals are not interpolated.</div>} */}
+            <div className="fh-replay-metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))' }}>
+                {/* <div><small>Recorded points</small><strong>{points.length}</strong></div> */}
+                {/* <div><small>GPS distance</small><strong>{distance.toFixed(2)} km</strong></div> */}
+                <div><small>Speed</small><strong>{format(selected?.row.speedKmh, ' km/h')}</strong></div><div><small>Altitude</small><strong>{format(selected?.row.altitudeM, ' m')}</strong></div><div><small>Battery</small><strong>{selected?.row.batteryPct != null ? format(selected.row.batteryPct, '%') : format(selected?.row.batteryVoltage, ' V')}</strong></div><div><small>Energy</small><strong>{format(selected?.row.energyConsumedWh, ' Wh')}</strong></div></div>
+            <div className="ah-replay-events"><h2>Battery history</h2>{/* <div className="ah-current-battery">Recorded battery: {batteryId ? <Link className="ah-id" to={`/admin/network/batteries/${encodeURIComponent(batteryId)}`}>{batteryId}</Link> : '—'}</div> */}<LoadState {...swaps} label="Loading battery history…" /><Partial partial={swaps.data?.partial} />{swaps.data && (swapEvents.length ? swapEvents.map(s => { const at = Date.parse(s.at), inWindow = Number.isFinite(at) && at >= firstMs && at <= firstMs + duration; return <div className="ah-event" key={`${s.leg}:${s.at}:${s.battery}`}><span>{dateText(s.at)}</span><div><strong>{s.fromName || name(s.from)}</strong><small>{s.action} · {s.battery} · {pct(s.startPct)}</small></div>{inWindow ? <button className="fh-button" onClick={() => { setPlaying(false); seek(at - firstMs); }}>Go to</button> : <span className="ah-muted">Outside recording</span>}</div>; }) : <p className="ah-muted">No recorded battery history found.</p>)}<LoadState {...checkpoints} label="Loading checkpoints…" /></div>
+        </>)}</>}
+    </div></div></HistoryShell>;
 }

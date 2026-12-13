@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, History, Image, ImageOff, RefreshCw, X } from 'lucide-react';
 import { AdminPageShell } from '../../components/AdminPageShell';
@@ -14,9 +14,12 @@ import { Dialog, DialogTitle } from '../../../../components/ui/Dialog';
 import { ActionButton } from '../../../../components/ui/ActionButton';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { adminErrorText } from '../../utils/adminDisplayText';
+import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { invalidateAdminReads } from '../../api/adminHttp';
 import { adminOperationsApi } from '../../api/adminOperationsApi';
 import { canonical, validTime, type HistoryEvent } from '../../api/adminHistoryApi';
+import { splitDispatchEvidence } from './evidenceComposite';
+import { prepareDispatchPhotoViews } from './dispatchPhotoViews';
 import './admin-history.css';
 export const BASE = '/admin/operations';
 export const paths = { missions: `${BASE}/missions`, swaps: `${BASE}/missions/swaps`, packages: `${BASE}/packages`, maintenance: `${BASE}/maintenance`, alerts: `${BASE}/maintenance/alerts` };
@@ -53,7 +56,7 @@ export function LoadState({ loading, error, reload, label = 'Loading records…'
     reload: () => void;
     label?: string;
 }) { return loading ? <OperatorLoadingState label={label}/> : error ? <div className="ah-message" role="alert">{error} <button type="button" className="text-button" onClick={reload}>Retry</button></div> : null; }
-export function dateText(s?: string) { const parsed = validTime(s ?? ''); return parsed ? new Date(parsed).toLocaleString('en-GB') : '—'; }
+export function dateText(s?: string) { const parsed = validTime(s ?? ''); return formatAdminDateTime(parsed); }
 export function pct(n?: number) { return n !== undefined && n >= 0 && n <= 100 ? `${n}%` : '—'; }
 export function Badge({ value }: {
     value: string;
@@ -78,14 +81,15 @@ export function ScopeFilters({ filters }: {
     filters: Filters;
 }) { const { p, set, clear } = filters; const values = ['drone', 'hub', 'battery', 'mission'].filter(k => p.get(k)); return values.length ? <div className="ah-scope">{values.map(k => <span key={k} className="ah-filter-chip">{k[0].toUpperCase() + k.slice(1)}: {p.get(k)}<button aria-label={`Remove ${k} filter`} onClick={() => set(k, '')}><X size={13}/></button></span>)}<button className="text-button" onClick={clear}>Clear filters</button></div> : null; }
 export function useTableFilters() { const [search, setSearch] = useState(''), [status, setStatus] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''); return { search, setSearch, status, setStatus, from, to, setDates: (a: string, b: string) => { setFrom(a); setTo(b); }, match: (values: string[], at?: string, state?: string) => { const d = at && Number.isFinite(Date.parse(at)) ? calendarDateKey(new Date(at)) : ''; return values.join(' ').toLowerCase().includes(search.trim().toLowerCase()) && (!status || state === status) && (!from || Boolean(d && d >= from)) && (!to || Boolean(d && d <= to)); } }; }
-export function HistoryToolbar({ f, statuses = [], statusLabel = 'Status', count, placeholder = 'Search records…', extra }: {
+export function HistoryToolbar({ f, statuses = [], statusLabel = 'Status', count, placeholder = 'Search records…', extra, dateLabel = 'Date range' }: {
     f: ReturnType<typeof useTableFilters>;
     statuses?: string[];
     statusLabel?: string;
     count: number;
     placeholder?: string;
     extra?: ReactNode;
-}) { return <AdminToolbar searchValue={f.search} onSearchChange={f.setSearch} placeholder={placeholder} meta={`${count} records`} filters={<>{statuses.length > 0 && <AdminSelect aria-label={statusLabel} value={f.status} onChange={e => f.setStatus(e.target.value)}><option value="">{`All ${statusLabel.toLowerCase().replace(/status$/, 'statuses')}`}</option>{statuses.map(s => <option key={s} value={s}>{s}</option>)}</AdminSelect>}{extra}<AdminDateRangePicker from={f.from} to={f.to} onChange={f.setDates} label="Date range"/>{(f.from || f.to) && <button className="text-button" onClick={() => f.setDates('', '')}>Clear dates</button>}</>}/>; }
+    dateLabel?: string;
+}) { return <AdminToolbar searchValue={f.search} onSearchChange={f.setSearch} placeholder={placeholder} meta={`${count} records`} filters={<>{statuses.length > 0 && <AdminSelect aria-label={statusLabel} value={f.status} onChange={e => f.setStatus(e.target.value)}><option value="">{`All ${statusLabel.toLowerCase().replace(/status$/, 'statuses')}`}</option>{statuses.map(s => <option key={s} value={s}>{s}</option>)}</AdminSelect>}{extra}<AdminDateRangePicker from={f.from} to={f.to} onChange={f.setDates} label={dateLabel} placeholder={dateLabel === 'Date range' ? undefined : `Select ${dateLabel.toLowerCase()}`}/>{(f.from || f.to) && <button className="text-button" onClick={() => f.setDates('', '')}>Clear dates</button>}</>}/>; }
 export function HistoryTable<T>({ headers, items, render, toolbar, empty = 'No records found.', className = '', filterKey = '' }: {
     headers: string[];
     items: T[];
@@ -122,23 +126,78 @@ function EvidenceImage({ url, alt, thumbnail = false }: { url: string; alt: stri
         </span>}
     </>;
 }
-function EvidenceGallery({ event, events }: { event: HistoryEvent; events?: HistoryEvent[] }) {
+type GalleryPhoto = { url: string; item: HistoryEvent; label: string; original?: string };
+const canContainDispatchComposite = (item: HistoryEvent) => {
+    const stage = canonical(String(item.details?.stage ?? item.details?.action ?? item.stage));
+    return ['DRONE_CHECKOUT_RELAY', 'CHECK_OUT', 'CHECKOUT', 'DISPATCH', 'PACKAGE_LOADED_TO_DRONE', 'PACKAGE_LOADED', 'LOAD_PACKAGE', 'LOADED_ONTO_DRONE', 'BUNDLED_PACKAGE_LOADED'].includes(stage);
+};
+// Both the list button and gallery use the same detected panels. Keep a small
+// bounded cache so repeated evidence URLs do not need decoding/cropping again.
+const dispatchPreviewCache = new Map<string, ReturnType<typeof splitDispatchEvidence>>();
+const DISPATCH_PREVIEW_CACHE_LIMIT = 16;
+function getDispatchPreview(url: string) {
+    const cached = dispatchPreviewCache.get(url);
+    if (cached) {
+        dispatchPreviewCache.delete(url);
+        dispatchPreviewCache.set(url, cached);
+        return cached;
+    }
+    const pending = splitDispatchEvidence(url);
+    dispatchPreviewCache.set(url, pending);
+    if (dispatchPreviewCache.size > DISPATCH_PREVIEW_CACHE_LIMIT) {
+        const oldest = dispatchPreviewCache.keys().next().value;
+        if (oldest !== undefined) dispatchPreviewCache.delete(oldest);
+    }
+    return pending;
+}
+async function countDispatchPhotoViews(urls: string[]): Promise<number> {
+    return (await prepareDispatchPhotoViews(urls, getDispatchPreview)).length;
+}
+export function EvidenceGallery({ event, events }: { event: HistoryEvent; events?: HistoryEvent[] }) {
     const [index, setIndex] = useState(0);
-    const photos = (events?.length ? events : [event]).flatMap(item => item.photos.map(url => ({url, item})));
+    const [showOriginal, setShowOriginal] = useState(false);
+    const source = useMemo<GalleryPhoto[]>(() => (events?.length ? events : [event]).flatMap(item => [...new Set(item.photos)].map(url => ({url, item, label: item.stage}))), [event, events]);
+    const [prepared, setPrepared] = useState<{ source: GalleryPhoto[]; photos: GalleryPhoto[] } | null>(null);
+    const needsPreparation = source.some(photo => canContainDispatchComposite(photo.item));
+    useEffect(() => {
+        let live = true;
+        setIndex(0); setShowOriginal(false);
+        if (!needsPreparation) return;
+        // Deduplicate within each operation, never across separate evidence events.
+        const items = [...new Set(source.map(photo => photo.item))];
+        void Promise.all(items.map(async (item): Promise<GalleryPhoto[]> => {
+            const urls = source.filter(photo => photo.item === item).map(photo => photo.url);
+            const views = canContainDispatchComposite(item)
+                ? await prepareDispatchPhotoViews(urls, getDispatchPreview)
+                : urls.map(url => ({ url, label: item.stage }));
+            return views.map(view => ({ item, ...view, label: view.label ?? item.stage }));
+        })).then(groups => { if (live) { setPrepared({ source, photos: groups.flat() }); setIndex(0); setShowOriginal(false); } });
+        return () => { live = false; };
+    }, [source, needsPreparation]);
+    const preparing = needsPreparation && prepared?.source !== source;
+    const photos = prepared?.source === source ? prepared.photos : source;
     const current = Math.min(index, Math.max(0, photos.length - 1));
-    const active = photos[current]?.item ?? event;
+    const selected = photos[current];
+    const active = selected?.item ?? event;
+    const viewingOriginal = Boolean(showOriginal && selected?.original);
+    const displayedUrl = viewingOriginal ? selected?.original : selected?.url;
+    const selectPhoto = (next: number) => { setIndex(next); setShowOriginal(false); };
     return <>
         <strong>{active.stage}</strong>
-        {photos.length ? <>
-            <div className="ah-photo"><EvidenceImage key={photos[current].url} url={photos[current].url} alt={`${active.stage} — photo ${current + 1}`}/></div>
-            <div className="ah-photo-controls">
-                <ActionButton variant="secondary" disabled={current === 0} onClick={() => setIndex(current - 1)} aria-label="Previous photo"><ChevronLeft size={16}/></ActionButton>
-                <span>{current + 1} / {photos.length}</span>
-                <ActionButton variant="secondary" disabled={current === photos.length - 1} onClick={() => setIndex(current + 1)} aria-label="Next photo"><ChevronRight size={16}/></ActionButton>
-            </div>
-            <div className="ah-thumbs">{photos.map(({url,item}, i) => <button type="button" key={`${i}-${url}`} aria-label={`Photo ${i + 1}: ${item.stage}`} aria-current={current === i ? 'true' : undefined} onClick={() => setIndex(i)}>
-                <EvidenceImage key={url} url={url} alt="" thumbnail/>
-            </button>)}</div>
+        {selected && displayedUrl ? <>
+            {selected.original && <div className="ah-photo-label"><span>{viewingOriginal ? 'Original combined evidence' : selected.label}</span><button type="button" className="ah-original-link" onClick={() => setShowOriginal(v => !v)}>{viewingOriginal ? 'Back to separate photo' : 'View original'}</button></div>}
+            <div className="ah-photo"><EvidenceImage key={`${current}-${viewingOriginal}-${displayedUrl}`} url={displayedUrl} alt={viewingOriginal ? 'Original combined evidence' : `${selected.label} — photo ${current + 1}`}/></div>
+            {preparing && <small className="ah-photo-preparing" role="status">Preparing photo views…</small>}
+            {photos.length > 1 && !preparing && <>
+                <div className="ah-photo-controls">
+                    <ActionButton variant="secondary" disabled={current === 0} onClick={() => selectPhoto(current - 1)} aria-label="Previous photo"><ChevronLeft size={16}/></ActionButton>
+                    <span>{current + 1} / {photos.length}</span>
+                    <ActionButton variant="secondary" disabled={current === photos.length - 1} onClick={() => selectPhoto(current + 1)} aria-label="Next photo"><ChevronRight size={16}/></ActionButton>
+                </div>
+                <div className="ah-thumbs">{photos.map(({url,label}, i) => <button type="button" key={`${i}-${url}`} aria-label={`Photo ${i + 1}: ${label}`} aria-current={current === i ? 'true' : undefined} onClick={() => selectPhoto(i)}>
+                    <EvidenceImage key={url} url={url} alt="" thumbnail/>
+                </button>)}</div>
+            </>}
         </> : <div className="ah-empty">No photos recorded.</div>}
         <Facts values={[...(active.order ? [["Order", active.order] as [string, ReactNode]] : []), ...(active.workOrder ? [["Work order", active.workOrder] as [string, ReactNode]] : []), ["Mission", active.mission], ["Hub", active.hub], ["Recorded by", active.actor], ["Recorded at", dateText(active.at)], ["Note", active.note]]}/>
         {active.checklist != null && <Checklist value={active.checklist}/>}
@@ -168,17 +227,30 @@ export function EvidenceButton({ event, onClick, label }: {
     event: HistoryEvent;
     onClick: () => void;
     label?: string;
-}) { return <ActionButton variant="secondary" onClick={onClick}><Image size={14}/>{label ?? (event.photos.length ? `${event.photos.length} photo${event.photos.length === 1 ? '' : 's'}` : 'View evidence')}</ActionButton>; }
+}) {
+    const photoKey = JSON.stringify(event.photos);
+    const needsCount = label == null && event.photos.length > 0 && canContainDispatchComposite(event);
+    const [resolved, setResolved] = useState<{ key: string; count: number } | null>(null);
+    useEffect(() => {
+        if (!needsCount) return;
+        let live = true;
+        const urls = JSON.parse(photoKey) as string[];
+        void countDispatchPhotoViews(urls).then(count => {
+            if (live) setResolved({ key: photoKey, count });
+        });
+        return () => { live = false; };
+    }, [needsCount, photoKey]);
+    const count = needsCount ? (resolved?.key === photoKey ? resolved.count : null) : event.photos.length;
+    const buttonLabel = label ?? (count === null ? 'View photos' : count ? `${count} photo${count === 1 ? '' : 's'}` : 'View evidence');
+    return <ActionButton variant="secondary" onClick={onClick}><Image size={14}/>{buttonLabel}</ActionButton>;
+}
 export function AssetHistoryLinks({ kind, id }: {
     kind: 'drone' | 'hub' | 'battery';
     id: string;
 }) { const location = useLocation(); const links: [
     string,
     string
-][] = [['Flight history', paths.missions], ['Battery history', paths.swaps], ...(kind === 'hub' ? [['Package handling', paths.packages] as [
-            string,
-            string
-        ]] : []), ...(kind !== 'battery' ? [['Work orders', paths.maintenance] as [
+][] = [['Flight history', paths.missions], ['Battery history', paths.swaps], ...(kind !== 'battery' ? [['Work orders', paths.maintenance] as [
             string,
             string
         ]] : [])]; return <section className="ah-asset-links"><h2><History size={17}/>History</h2><div>{links.map(([label, path]) => <Link key={path} className="button button-secondary" to={withQuery(path, { [kind]: id })} state={{ back: location.pathname + location.search }}>{label}</Link>)}</div></section>; }

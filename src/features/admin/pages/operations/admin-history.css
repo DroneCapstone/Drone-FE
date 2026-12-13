@@ -74,3 +74,42 @@
 .admin-workspace .ah-work-incident-checklist ul{list-style:none;margin:0;padding:0;font-size:13px;font-weight:400;line-height:1.65;color:var(--text)}
 .admin-workspace .ah-work-incident-checklist li{overflow-wrap:anywhere;margin:0 0 4px}
 @media(max-width:850px){.admin-workspace .ah-work-incident-split{grid-template-columns:1fr;gap:14px}.admin-workspace .ah-work-incident-checklist{border-left:0;padding-left:0;border-top:1px solid var(--border);padding-top:14px}}
+
+
+/* Mission delivery orders: one modal, fixed header and footer, scrolling body only. */
+.admin-workspace .ah-order-count{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ah-orders-overlay > .ah-orders-dialog{width:min(760px,100%)}
+.ah-orders-head,.ah-orders-footer{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:14px 20px}
+.ah-orders-head{justify-content:space-between;border-bottom:1px solid var(--border)}
+.ah-orders-head h2{margin:0;font-size:17px;font-weight:600}
+.ah-orders-head small,.ah-orders-count,.ah-orders-picker small,.ah-orders-event small{color:var(--muted);font-size:12px}
+.ah-orders-head small,.ah-orders-event small{display:block;margin-top:4px;overflow-wrap:anywhere}
+.ah-orders-picker{flex:0 0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 20px 0;max-height:26vh;overflow:auto}
+.ah-orders-picker button{min-width:0;text-align:left;display:flex;flex-direction:column;gap:4px;border:1px solid var(--border);border-radius:6px;padding:10px 12px;background:var(--surface);color:var(--text);cursor:pointer;font-size:13px}
+.ah-orders-picker button strong{overflow-wrap:anywhere}
+.ah-orders-picker button[aria-pressed=true]{border-color:var(--orange);background:var(--surface-2);color:var(--orange)}
+.ah-orders-picker button:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.ah-orders-body{scrollbar-width:thin;scrollbar-color:#c7cbd1 transparent;margin-right:4px}
+.ah-orders-body::-webkit-scrollbar{width:6px}
+.ah-orders-body::-webkit-scrollbar-thumb{background:#c7cbd1;border-radius:6px}
+.ah-orders-summary-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ah-orders-dialog .ah-id{color:#147da6;font-weight:600;text-decoration:none}
+:root[data-theme='dark'] .ah-orders-dialog .ah-id{color:#73c3ed}
+.ah-orders-dialog .ah-id:hover{text-decoration:underline}
+.ah-orders-dialog .ah-message{padding:10px 12px;border:1px solid var(--border);border-radius:6px;color:var(--muted);margin:0}
+.ah-orders-dialog .text-button{color:var(--orange);background:none;border:0;cursor:pointer;font-weight:600}
+.ah-orders-evidence{border-top:1px solid var(--border);padding-top:14px}
+.ah-orders-evidence h3{font-size:14px;font-weight:600;margin:0 0 8px}
+.ah-orders-event{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px}
+.ah-orders-event:last-child{border-bottom:0}
+.ah-orders-event>div{min-width:0}
+.ah-orders-event>button{flex-shrink:0}
+.ah-orders-event .ah-muted{color:var(--muted);font-size:12px}
+.ah-orders-footer{justify-content:flex-end;border-top:1px solid var(--border)}
+@media(max-width:480px){.ah-orders-picker{grid-template-columns:1fr}.ah-orders-head,.ah-orders-footer,.ah-orders-body{padding-left:12px;padding-right:12px}.ah-orders-picker{padding-left:12px;padding-right:12px}.ah-orders-event{flex-wrap:wrap}}
+
+/* Separate read-only previews of the Technician's saved dispatch composite. */
+.ah-evidence-dialog .ah-photo-label{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;font-weight:600}
+.ah-evidence-dialog .ah-original-link{border:0;background:transparent;color:var(--orange,#f97316);padding:0;font:inherit;font-size:12px;cursor:pointer}
+.ah-evidence-dialog .ah-original-link:hover{text-decoration:underline}
+.ah-evidence-dialog .ah-photo-preparing{color:var(--muted);font-size:12px}

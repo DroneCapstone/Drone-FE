@@ -1,6 +1,7 @@
 import { AdminTablePagination } from '../../components/AdminTablePagination';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { invalidateAdminReads } from '../../api/adminHttp';
+import { AdminEditHubDialog } from '../../components/AdminEditHubDialog';
 import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { MapPin, CircleCheck, Plane, BatteryCharging, Plus } from "lucide-react";
@@ -49,12 +50,11 @@ export function HubsPage() {
   const [counts, setCounts] = useState<Record<string, { technicians: number; batteries: number }>>({});
   const [summary, setSummary] = useState<{ total_hubs: number; active_hubs: number; total_drones: number; total_batteries: number } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
-  const [editing, setEditing] = useState<AdminHub | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -157,24 +157,6 @@ export function HubsPage() {
     }
   };
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!editing || saving) return;
-    if (!Number.isFinite(editing.latitude) || !Number.isFinite(editing.longitude)) { setError('Enter valid hub coordinates.'); return; }
-    setSaving(true); setError('');
-    try {
-      await adminOperationsApi.updateHub(Number(editing.id), {
-        name: editing.name.trim(), code: editing.code.trim(), area: editing.area.trim(),
-        address: editing.address.trim(), status: editing.status === 'ACTIVE' ? 'Active' : 'Inactive',
-        latitude: editing.latitude, longitude: editing.longitude, capacity: editing.capacity,
-      });
-      setEditing(null);
-      setNotice('Hub updated successfully.');
-      await refresh();
-    } catch (cause) { setError(apiError(cause)); }
-    finally { setSaving(false); }
-  };
-
   return (
     <AdminPageShell
       title="Hubs"
@@ -224,7 +206,7 @@ export function HubsPage() {
                     <TableCell>
                       <div className="flex gap-2">
                         <Link className="text-button" to={`/admin/network/hubs/${hub.id}`}>View</Link>
-                        {/* <button className="text-button" type="button" onClick={() => setEditing({ ...hub })}>Edit</button> */}
+                        <button className="text-button" type="button" onClick={() => setEditing(hub.id)}>Edit</button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -282,31 +264,7 @@ export function HubsPage() {
         ) : null}
       </Dialog>
 
-      <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
-        {editing ? (
-          <DialogContent>
-            <form onSubmit={save}>
-              <div className="border-b border-border p-5">
-                <DialogTitle className="text-lg font-semibold">Edit hub</DialogTitle>
-                {/* <p className="mt-1 text-sm text-muted-foreground">Hub master data and administrative availability.</p> */}
-              </div>
-              <div className="fields two p-5">
-                <label><span>Hub name</span><input required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
-                <label><span>Hub code</span><input required value={editing.code} onChange={(e) => setEditing({ ...editing, code: e.target.value })} /></label>
-                <label><span>Area</span><input required value={editing.area} onChange={(e) => setEditing({ ...editing, area: e.target.value })} /></label>
-                <label><span>Hub status</span><AdminSelect value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as AdminHub["status"] })}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></AdminSelect></label>
-                <label className="sm:col-span-2"><span>Address</span><input required value={editing.address} onChange={(e) => setEditing({ ...editing, address: e.target.value })} /></label>
-                <label><span>Latitude</span><input required type="number" min={-90} max={90} step="any" value={editing.latitude} onChange={(e) => setEditing({ ...editing, latitude: Number(e.target.value) })} /></label>
-                <label><span>Longitude</span><input required type="number" min={-180} max={180} step="any" value={editing.longitude} onChange={(e) => setEditing({ ...editing, longitude: Number(e.target.value) })} /></label>
-              </div>
-              <div className="form-actions border-t border-border p-5">
-                <ActionButton variant="secondary" onClick={() => setEditing(null)}>Cancel</ActionButton>
-                <ActionButton type="submit" disabled={saving}>{saving ? "Saving…" : "Save hub"}</ActionButton>
-              </div>
-            </form>
-          </DialogContent>
-        ) : null}
-      </Dialog>
+      {editing && <AdminEditHubDialog key={editing} hubId={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setNotice('Hub updated successfully.'); void refresh(); }} />}
     </AdminPageShell>
   );
 }

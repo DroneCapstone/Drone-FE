@@ -50,7 +50,8 @@ export const adminNavigation: AdminNavigationItem[] = [
     label: "Operations", path: "/admin/operations/missions", icon: History,
     children: [
       { label: "Flight Missions", path: "/admin/operations/missions" },
-      { label: "Package Handling", path: "/admin/operations/packages" },
+      // Package Handling is now accessible from View orders in Mission Details.
+      // { label: "Package Handling", path: "/admin/operations/packages" },
       { label: "Maintenance", path: "/admin/operations/maintenance" },
     ],
   },

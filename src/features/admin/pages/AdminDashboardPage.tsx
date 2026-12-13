@@ -20,9 +20,29 @@ import { HubDroneMap } from '../components/HubDroneMap';
 import { adminOperationsApi, apiError, type AdminDashboardApi, type HubApi, type DroneApi } from '../api/adminOperationsApi';
 import type { AdminHub, AdminDrone } from '../types';
 
-const money = (value: number) => `${Number(value).toLocaleString('vi-VN')} ₫`;
+const money = (value: number) => `${Number(value).toLocaleString('vi-VN')} VND`;
 const chartPalette = ['#F97316', '#2563EB', '#10B981', '#A78BFA', '#F59E0B', '#64748B'];
 const readable = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+
+// Dashboard-only grouping; keep the raw mission statuses returned by the API.
+function groupMissionStatuses(items: Record<string, number>): Record<string, number> {
+  const grouped = new Map<string, number>();
+  for (const [status, count] of Object.entries(items)) {
+    if (!Number.isFinite(count)) continue;
+    const normalized = status.trim().toUpperCase().replace(/[\s-]+/g, '_');
+    const label = ['COMPLETED', 'MISSION_COMPLETED', 'ARRIVAL_COMPLETED'].includes(normalized)
+      ? 'Completed'
+      : normalized === 'FAILED' ? 'Failed' : status;
+    grouped.set(label, (grouped.get(label) ?? 0) + count);
+  }
+  // Show completed missions first, without dropping any other statuses.
+  const completed = grouped.get('Completed');
+  if (completed !== undefined) {
+    grouped.delete('Completed');
+    return Object.fromEntries([['Completed', completed], ...grouped]);
+  }
+  return Object.fromEntries(grouped);
+}
 
 function ChartPanel({ title, subtitle, children, className = '' }: { title: string; subtitle?: string; children: ReactNode; className?: string }) {
   return (
@@ -68,7 +88,7 @@ function DonutChart({ items, centerValue, centerLabel }: { items: Record<string,
   );
 }
 
-function HorizontalBars({ items, suffix = '' }: { items: Record<string, number>; suffix?: string }) {
+function HorizontalBars({ items, suffix = '', colors }: { items: Record<string, number>; suffix?: string; colors?: Record<string, string> }) {
   const rows = Object.entries(items).filter(([, value]) => Number.isFinite(value));
   const max = Math.max(1, ...rows.map(([, value]) => value));
   return (
@@ -80,7 +100,7 @@ function HorizontalBars({ items, suffix = '' }: { items: Record<string, number>;
             <strong className="text-[var(--text)]">{value.toLocaleString('vi-VN')}{suffix}</strong>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-3)]">
-            <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(value > 0 ? 2 : 0, (value / max) * 100)}%`, background: chartPalette[index % chartPalette.length] }} />
+            <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(value > 0 ? 2 : 0, (value / max) * 100)}%`, background: colors?.[label] ?? chartPalette[index % chartPalette.length] }} />
           </div>
         </div>
       )) : <p className="text-xs text-[var(--faint)]">No breakdown data available</p>}
@@ -161,15 +181,19 @@ export function AdminDashboardPage() {
             <RevenueBars today={data.revenue.today} month={data.revenue.this_month} />
           </ChartPanel>
           <ChartPanel title="Mission status" subtitle={`Total missions: ${data.missions.total} · Success rate: ${data.missions.success_rate}%`}>
-            <HorizontalBars items={data.missions.by_status} />
+            <HorizontalBars items={groupMissionStatuses(data.missions.by_status)} colors={{ Completed: '#10B981', Failed: '#EF4444' }} />
           </ChartPanel>
         </div>
 
         <div className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <ChartPanel title="Fleet distribution" subtitle={`Average utilization: ${data.fleet.avg_utilization_pct}%`}>
+          <ChartPanel title="Fleet distribution"
+          /* subtitle={`Average utilization: ${data.fleet.avg_utilization_pct}%`} */
+          >
             <DonutChart items={data.fleet.by_status} centerValue={data.fleet.total_drones} centerLabel="Drones" />
           </ChartPanel>
-          <ChartPanel title="Battery distribution" subtitle={`Average charge: ${data.batteries.avg_charge_pct}%`}>
+          <ChartPanel title="Battery distribution"
+          /* subtitle={`Average charge: ${data.batteries.avg_charge_pct}%`} */
+          >
             <DonutChart items={data.batteries.by_status} centerValue={data.batteries.total} centerLabel="Batteries" />
           </ChartPanel>
           <ChartPanel title="Users by role" subtitle={`${data.users.active} active · ${data.users.inactive} inactive`}>
@@ -188,7 +212,7 @@ export function AdminDashboardPage() {
               <div className="rounded-lg bg-[var(--surface-2)] p-3"><ShieldAlert size={17} className="mb-2 text-[#DC2626]" /><strong className="block text-2xl text-[var(--text)]">{data.alerts.open_incidents}</strong><span className="text-xs text-[var(--muted)]">Open incidents</span></div>
               <div className="rounded-lg bg-[var(--surface-2)] p-3"><Bell size={17} className="mb-2 text-[#2563EB]" /><strong className="block text-2xl text-[var(--text)]">{data.alerts.total_audit_logs}</strong><span className="text-xs text-[var(--muted)]">Audit events</span></div>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]"><span className="inline-flex items-center gap-1.5"><TrendingUp size={14} /> Operational summary</span><span className="inline-flex items-center gap-1.5"><BatteryCharging size={14} /> {data.batteries.total} registered batteries</span><span className="inline-flex items-center gap-1.5"><Activity size={14} /> {data.revenue.pending_payments ? money(data.revenue.pending_payments) : '0 ₫'} pending payments</span></div>
+            {/* <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]"><span className="inline-flex items-center gap-1.5"><TrendingUp size={14} /> Operational summary</span><span className="inline-flex items-center gap-1.5"><BatteryCharging size={14} /> {data.batteries.total} registered batteries</span><span className="inline-flex items-center gap-1.5"><Activity size={14} /> {data.revenue.pending_payments ? money(data.revenue.pending_payments) : '0 VND'} pending payments</span></div> */}
           </ChartPanel>
         </div>
 
@@ -230,7 +254,7 @@ function RevenueChartPanel() {
   //       {chartData.map((d) => {
   //         const pct = (d.revenue / maxRevenue) * 100;
   //         return (
-  //           <div key={d.date} className="group relative flex flex-1 flex-col items-center justify-end" title={`${d.date}: ${Number(d.revenue).toLocaleString('vi-VN')} ₫ (${d.mission_count} missions)`}>
+  //           <div key={d.date} className="group relative flex flex-1 flex-col items-center justify-end" title={`${d.date}: ${Number(d.revenue).toLocaleString('vi-VN')} VND (${d.mission_count} missions)`}>
   //             <div
   //               className="w-full rounded-t-sm bg-orange-400 transition-all group-hover:bg-orange-500"
   //               style={{ height: `${Math.max(pct, 2)}%` }}
@@ -241,7 +265,7 @@ function RevenueChartPanel() {
   //     </div>
   //     <div className="mt-2 flex items-center justify-between text-[10px] text-[var(--muted)]">
   //       <span>{chartData[0]?.date}</span>
-  //       <span>Total: {Number(chartData.reduce((s, d) => s + d.revenue, 0)).toLocaleString('vi-VN')} ₫</span>
+  //       <span>Total: {Number(chartData.reduce((s, d) => s + d.revenue, 0)).toLocaleString('vi-VN')} VND</span>
   //       <span>{chartData[chartData.length - 1]?.date}</span>
   //     </div>
   //   </ChartPanel>
