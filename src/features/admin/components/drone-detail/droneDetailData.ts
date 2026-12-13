@@ -1,6 +1,6 @@
 import type { AdminDrone } from '../../types';
 
-export type DetailTab = 'overview' | 'maintenance' | 'orders' | 'flights';
+export type DetailTab = 'overview' | 'orders' | 'flights';
 export type WorkOrderStatus = 'IN_PROGRESS' | 'COMPLETED';
 export interface DroneWorkOrder {
   id: string;

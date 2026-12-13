@@ -86,13 +86,14 @@ export function BatteryDetailPage() {
         <section className="abd-card"><h2>Status &amp; assignment</h2><dl className="abd-data">
           <div><dt>Operational status</dt><dd><StatusBadge tone={operational === 'Ready' ? 'success' : operational === '—' ? 'neutral' : 'warning'}>{operational}</StatusBadge></dd></div>
           <div><dt>Lifecycle status</dt><dd><StatusBadge tone={lifecycle.toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{lifecycle}</StatusBadge></dd></div>
-          {directDroneId ? <div><dt>Assigned drone</dt><dd><Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(directDroneId)}`}>{directDroneId}<ExternalLink size={12}/></Link></dd></div> : (test.loading || test.partial || test.assignments.length > 0) && <div><dt>Assigned drone</dt><dd>
+          {directDroneId ? <div><dt>Assigned drone</dt><dd><Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(directDroneId)}`}>{directDroneId}<ExternalLink size={12}/></Link></dd></div> : <div><dt>Assigned drone</dt><dd>
             {test.loading && <span className="text-xs text-muted-foreground">Checking work orders…</span>}
             {test.assignments.map(assignment => <div key={assignment.workOrderId}>
               <Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(assignment.droneId)}`}>{assignment.droneId}<ExternalLink size={12}/></Link>
               <div className="text-xs font-normal text-muted-foreground">Test · <Link className="abd-link" to={`/admin/operations/maintenance/${encodeURIComponent(assignment.workOrderId)}`}>WO #{assignment.workOrderId}</Link></div>
             </div>)}
             {test.partial && <div className="text-xs font-normal text-muted-foreground">Work order lookup incomplete</div>}
+                {!test.loading && !test.partial && test.assignments.length === 0 && <span>Not assigned</span>}
           </dd></div>}
           <div><dt>Charge level (%)</dt><dd>{chargeLevel == null ? '—' : `${chargeLevel}%`}</dd></div>
           <div><dt>Days until expiry</dt><dd>{typeof battery.days_until_expiry === 'number' && Number.isFinite(battery.days_until_expiry) ? `${battery.days_until_expiry} days` : '—'}</dd></div>
