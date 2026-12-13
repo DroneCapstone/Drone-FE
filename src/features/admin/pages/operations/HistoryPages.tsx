@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { Play } from 'lucide-react';
+import { ArrowLeft, Play } from 'lucide-react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { ActionButton } from '../../../../components/ui/ActionButton';
 import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorPanel } from '../../../operator/components/OperatorPanel';
 import { adminDisplayText } from '../../utils/adminDisplayText';
@@ -9,7 +11,8 @@ import { adminUsersApi } from '../../api/adminUsersApi';
 import { fleetUses, droneUses, groupUses, missionLegUses, missionImages, missionOrderImages, combineProof, getOrderDetail, getPackageHistoryRecord, orderMilestones, orderMissionIds, orderMissions, orderMissionImages, findOrderMissionIds, historyDrones, missionIndex, type BatteryUse, type BatteryGroup } from '../../api/adminOperationsHistoryData';
 import { hasReplayableFlightRecording, fetchFlightTelemetry } from '../../api/adminHistoryTelemetry';
 import { recordedDistance, splitIncidentDescription } from './historyDetailPresentation';
-import { HistoryShell, HistoryTabs, HistoryTable, HistoryToolbar, useTableFilters, useHistoryFilters, useLoad, LoadState, ScopeFilters, Partial, Facts, Badge, dateText, pct, paths, detailPath, replayPath, useBack, useHubs, EvidenceViewer, EvidenceButton, Checklist, TableRow, TableCell } from './HistoryUI';
+import { missionHubTimeline } from './missionHubTimeline';
+import { HistoryShell, HistoryTabs, HistoryTable, HistoryToolbar, useTableFilters, useHistoryFilters, useLoad, LoadState, ScopeFilters, Partial, Facts, Badge, dateText, pct, paths, detailPath, replayPath, useBack, useHubs, EvidenceViewer, EvidenceGallery, EvidenceButton, Checklist, TableRow, TableCell } from './HistoryUI';
 const missionTabs: [
     string,
     string
@@ -61,10 +64,12 @@ function RouteLine({mission,uses,name,checkpoints=[]}:{mission:HistoryMission;us
     const distinct=stops.filter((s,i)=>s.id&&s.id!==stops[i-1]?.id);
     return distinct.length?<div className="ah-route-scroll"><ol className="ah-route">{distinct.map((s,i)=><li key={`${s.id}:${i}`}><span className="ah-route-dot">{i+1}</span><strong>{assetLink('hubs',s.id,s.label||name(s.id))}</strong><small>{dateText(s.at)}</small></li>)}</ol></div>:null;
 }
-function HubOperations({items,uses=[],checkpoints=[],name,actor,onSelect,origin,destination}:{items:HistoryEvent[];uses?:BatteryUse[];checkpoints?:Awaited<ReturnType<typeof getCheckpoints>>;name:(id:string)=>string;actor:(id:string,provided?:string)=>string;onSelect:(e:HistoryEvent)=>void;origin?:string;destination?:string}){
+function HubOperations({items,uses=[],checkpoints=[],name,actor,onSelect,origin,destination,missionTimeline=false}:{items:HistoryEvent[];uses?:BatteryUse[];checkpoints?:Awaited<ReturnType<typeof getCheckpoints>>;name:(id:string)=>string;actor:(id:string,provided?:string)=>string;onSelect:(e:HistoryEvent)=>void;origin?:string;destination?:string;missionTimeline?:boolean}){
     type Row={key:string;hub:string;at:string;label:string;event?:HistoryEvent;use?:BatteryUse;actor:string};
-    const entries:Row[]=[...items.map(e=>({key:`proof:${e.id}`,hub:e.hub,at:e.at,label:e.stage,event:e,actor:actor(text(e.details,'technician_id')||e.actor,text(e.details,'technician_name'))})),...uses.filter(u=>u.action&&u.at).map((u,i)=>({key:`battery:${i}`,hub:u.from,at:u.at,label:u.action,use:u,actor:actor(u.actor,u.actorName)})),...checkpoints.filter(c=>!items.some(e=>e.hub===c.hubId&&['Check-in','Package unloaded'].includes(e.stage)&&e.at&&c.reachedAt&&Math.abs(Date.parse(e.at)-Date.parse(c.reachedAt))<60000)).map((c,i)=>({key:`checkpoint:${i}`,hub:c.hubId,at:c.reachedAt||'',label:'Recorded checkpoint',actor:'—'}))];
-    const sorted=entries.sort((a,b)=>(Date.parse(a.at)||0)-(Date.parse(b.at)||0));const byHub=new Map<string,Row[]>();for(const e of sorted)byHub.set(e.hub,[...(byHub.get(e.hub)??[]),e]);
+    const entries:Row[]=[...items.map(e=>({key:`proof:${e.id}`,hub:e.hub,at:e.at,label:e.stage,event:e,actor:actor(text(e.details,'technician_id')||e.actor,text(e.details,'technician_name'))})),...uses.filter(u=>u.action&&u.at).map((u,i)=>({key:`battery:${i}`,hub:u.from,at:u.at,label:missionTimeline?'Battery used':u.action,use:u,actor:missionTimeline?'—':actor(u.actor,u.actorName)})),...checkpoints.filter(c=>!items.some(e=>e.hub===c.hubId&&['Check-in','Package unloaded'].includes(e.stage)&&e.at&&c.reachedAt&&Math.abs(Date.parse(e.at)-Date.parse(c.reachedAt))<60000)).map((c,i)=>({key:`checkpoint:${i}`,hub:c.hubId,at:c.reachedAt||'',label:'Recorded checkpoint',actor:'—'}))];
+    // Preserve recorded timestamps. For equal timestamps only, display the workflow order.
+    const rank=(r:Row)=>r.label==='Package received'?0:r.label==='Check-in'||r.label==='Recorded checkpoint'?1:r.use?2:r.label==='Package consolidated'||['Package loaded','Loaded onto drone','Bundled package loaded'].includes(r.label)?3:r.label==='Check-out'?4:r.label==='Customer pickup'?5:3;
+    const sorted=entries.sort((a,b)=>(Date.parse(a.at)||0)-(Date.parse(b.at)||0)||(missionTimeline?rank(a)-rank(b):0));const byHub=new Map<string,Row[]>();for(const e of sorted)byHub.set(e.hub,[...(byHub.get(e.hub)??[]),e]);
     return byHub.size?<div className="ah-hub-operations">{[...byHub].map(([hub,events])=><section className="ah-hub-group" key={hub}><h3>{hub?assetLink('hubs',hub,name(hub)):'Unknown hub'} <small>{hub&&hub===origin?'Origin Hub':hub&&hub===destination?'Destination Hub':hub?'Relay Hub':''}</small></h3>{events.map(e=><div className="ah-event" key={e.key}><span>{dateText(e.at)}</span><div><strong>{e.label}</strong>{e.use&&<div>{assetLink('batteries',e.use.battery)} · {pct(e.use.startPct)}</div>}<small>{[e.event?.order,e.event?.mission,e.actor==='—'?'':e.actor].filter(Boolean).join(' · ')}</small></div>{e.event&&(e.event.photos.length||e.event.checklist!=null)?<EvidenceButton event={e.event} onClick={()=>onSelect({...e.event!,hub:name(hub),actor:e.actor})}/>:<span/>}</div>)}</section>)}</div>:<div className="ah-empty">No recorded handling events found.</div>;
 }
 export function AdminMissionDetailPage(){
@@ -74,18 +79,21 @@ export function AdminMissionDetailPage(){
     const incidents=useLoad(`incidents:${missionId}:${m?.flightId??''}:${Array.isArray(m?.raw.incidents)}`, ()=>Array.isArray(m?.raw.incidents)?Promise.resolve(m.raw.incidents.map(record)):missionIncidents(missionId),!!m),checkpoints=useLoad(`checkpoints:${missionId}`,()=>getCheckpoints(missionId),!!m&&isHistory(m));
     const battery=useLoad(`drone-uses:${m?.drone??''}`,()=>droneUses(m!.drone),!!m?.drone);
     const proof=useLoad(`mission-images:${missionId}`,()=>missionImages(missionId),!!m);
-    const orderProof=useLoad(`mission-order-images:${missionId}:${m?.orderIds.join(',')??''}`,()=>missionOrderImages(m!),!!m?.orderIds.length);
+    const orderProof=useLoad(`mission-order-images:${missionId}:${m?.orderIds.join(',')??''}`,()=>missionOrderImages(m!,true),!!m?.orderIds.length);
     const [selected,setSelected]=useState<HistoryEvent|null>(null);
+    const [ordersOpen,setOrdersOpen]=useState(false);
+    useEffect(()=>{setOrdersOpen(false);},[missionId]);
     const uses=m?missionLegUses(m,battery.data?.items??[]):[], events=combineProof([...(proof.data?.items??[]).filter(e=>canonical(text(e.details,'stage'))!=='CUSTOMER_PICKUP_CONFIRMED'),...(orderProof.data?.items??[])]);
     const displayEvents=events.map(e=>m&&e.stage==='Package loaded'&&e.hub!==m.origin&&e.hub&&e.order&&m.orderIds.includes(e.order)&&e.order!==text(m.raw,'order_id','orderId')?{...e,stage:'Bundled package loaded'}:e);
+    const timeline=m?missionHubTimeline(events,m):[];
     const returnTo=loc.pathname+loc.search;
     useEffect(()=>{if(m&&new URLSearchParams(loc.search).get('section')==='battery')document.getElementById('ah-battery-history')?.scrollIntoView({block:'start'});},[m?.id,loc.search]);
     return <HistoryShell title="Mission Details" back={back} refresh={()=>{q.reload();checkpoints.reload();battery.reload();proof.reload();orderProof.reload();incidents.reload();users.reload();}}><LoadState {...q} label="Loading mission details…"/>{m&&<>
-      <OperatorPanel title={m.id} action={<div className="ah-actions"><Badge value={m.status}/><ReplayAction mission={m} back={returnTo}/></div>}><Facts values={[["Drone",assetLink('drones',m.drone)],["Delivery orders",m.orderIds.length||'—'],["Flight legs",new Set(uses.map(l=>l.leg||l.sequence).filter(Boolean)).size||'—'],["Batteries used",new Set(uses.map(l=>l.battery).filter(Boolean)).size||'—'],["Departure",dateText(m.departed)],["Arrival",dateText(m.arrived)],["Actual duration",flightDuration(m)],["Total distance",<FlightDistance mission={m}/>],["Energy consumed",metric(m.raw,'Wh','energy_wh')],["Flight ID",m.flightId],["Payload",metric(m.raw,'kg','payload_weight_kg','payload_weight','total_payload_kg')],["Technicians",new Set(uses.map(l=>l.actor).filter(Boolean)).size||'—']]}/><RouteLine mission={m} uses={uses} name={name} checkpoints={checkpoints.data}/></OperatorPanel>
+      <OperatorPanel title={m.id} action={<div className="ah-actions"><Badge value={m.status}/><ReplayAction mission={m} back={returnTo}/></div>}><Facts values={[["Drone",assetLink('drones',m.drone)],["Delivery orders",<span className="ah-order-count">{m.orderIds.length||'—'}{m.orderIds.length>0&&<button type="button" className="text-button" aria-haspopup="dialog" onClick={()=>setOrdersOpen(true)}>View orders</button>}</span>],["Flight legs",new Set(uses.map(l=>l.leg||l.sequence).filter(Boolean)).size||'—'],["Batteries used",new Set(uses.map(l=>l.battery).filter(Boolean)).size||'—'],["Departure",dateText(m.departed)],["Arrival",dateText(m.arrived)],["Actual duration",flightDuration(m)],["Total distance",<FlightDistance mission={m}/>],["Energy consumed",metric(m.raw,'Wh','energy_wh')],["Flight ID",m.flightId],["Payload",metric(m.raw,'kg','payload_weight_kg','payload_weight','total_payload_kg')],["Technicians",new Set(uses.map(l=>l.actor).filter(Boolean)).size||'—']]}/><RouteLine mission={m} uses={uses} name={name} checkpoints={checkpoints.data}/></OperatorPanel>
       <div id="ah-battery-history"><OperatorPanel title="Battery History by Leg"><LoadState {...battery} label="Loading battery history…"/><Partial partial={battery.data?.partial}/><LoadState {...users} label="Loading technician names…"/><HistoryTable<BatteryUse> headers={['Leg','Time','Route','Battery ID','Start','Technician']} items={uses} empty="No recorded battery history found." render={(l,i)=><TableRow key={`${l.leg}:${l.at}:${i}`}><TableCell>{l.sequence??(l.leg||'—')}</TableCell><TableCell>{dateText(l.at||l.departed)}</TableCell><TableCell>{l.fromName||name(l.from)} → {l.toName||name(l.to)}</TableCell><TableCell>{assetLink('batteries',l.battery)}</TableCell><TableCell><span title={l.actualStartPct===undefined?'No recorded takeoff battery percentage for this leg':'Battery charge recorded at the start of this leg'}>{pct(l.actualStartPct)}</span></TableCell><TableCell>{users.name(l.actor,l.actorName)}</TableCell></TableRow>}/></OperatorPanel></div>
-      <OperatorPanel title="Hub Operations"><LoadState {...checkpoints}/><LoadState {...proof} label="Loading mission evidence…"/><LoadState {...orderProof} label="Loading order evidence…"/><Partial partial={proof.data?.partial||orderProof.data?.partial}/><HubOperations items={displayEvents} uses={battery.data?.items.filter(e=>e.mission===m.id)} checkpoints={checkpoints.data} name={name} actor={users.name} onSelect={setSelected} origin={m.origin} destination={m.destination}/></OperatorPanel>
-      <OperatorPanel title="Packages in Mission">{m.orderIds.length?m.orderIds.map(id=><div className="ah-event" key={id}><Link className="ah-id" to={detailPath('packages',id)+`?${new URLSearchParams({mission:m.id})}`} state={{back:returnTo}}>{id}</Link><span/><Link className="text-button" to={detailPath('packages',id)+`?${new URLSearchParams({mission:m.id})}`} state={{back:returnTo}}>View package</Link></div>):<div className="ah-empty">No orders recorded.</div>}</OperatorPanel>
+      <OperatorPanel title="Hub Operations"><LoadState {...checkpoints}/><LoadState {...proof} label="Loading mission evidence…"/><LoadState {...orderProof} label="Loading order evidence…"/><Partial partial={proof.data?.partial||orderProof.data?.partial}/><HubOperations missionTimeline items={timeline} uses={battery.data?.items.filter(e=>e.mission===m.id&&(!m.drone||!e.drone||e.drone===m.drone))} checkpoints={checkpoints.data} name={name} actor={users.name} onSelect={setSelected} origin={m.origin} destination={m.destination}/></OperatorPanel>
       <OperatorPanel title="Related Incidents"><LoadState {...incidents}/>{incidents.data&&(incidents.data.length?incidents.data.map((r,i)=><div className="ah-event" key={text(r,'id','incident_id')||i}><span>{dateText(text(r,'detected_at','created_at','reported_at'))}</span><div><strong>{text(r,'id','incident_id')||'Incident'}</strong><small>{adminDisplayText(text(r,'description','message'))}</small></div><Badge value={text(r,'status')}/></div>):<p className="ah-empty">No related incidents recorded.</p>)}</OperatorPanel>{m.drone&&<OperatorPanel title="Related maintenance"><Link className="button button-secondary" to={`${paths.maintenance}?${new URLSearchParams({drone:m.drone,mission:m.id})}`} state={{back:returnTo}}>View work orders</Link></OperatorPanel>}
+      {ordersOpen&&m.orderIds.length>0&&<MissionOrdersDialog key={m.id} mission={m} missionEvents={displayEvents.filter(e=>canonical(text(e.details,'stage'))!=='CUSTOMER_PICKUP_CONFIRMED')} onClose={()=>setOrdersOpen(false)}/>}
     </>}<EvidenceViewer event={selected} onClose={()=>setSelected(null)}/></HistoryShell>;
 }
 function metric(r:RecordData,unit:string,...keys:string[]){const v=text(r,...keys);return v?`${v} ${unit}`:'—';}
@@ -125,6 +133,118 @@ export function AdminPackageHistoryPage(){
     const statuses=[...new Set((q.data?.items??[]).map(status))];
     return <HistoryShell title="Package Handling" back={back||undefined} refresh={q.reload}><ScopeFilters filters={filters}/><LoadState {...q} label="Loading handling records…"/><Partial partial={q.data?.partial}/>{q.data&&<HistoryTable<RecordData> headers={['No.','Order ID','Mission ID','Origin','Destination','Payload','Order status','Action']} items={items} filterKey={loc.search+f.search+f.status+f.from+f.to} toolbar={<HistoryToolbar f={f} count={items.length} statuses={statuses} statusLabel="Order status" placeholder="Search order or mission…" extra={<AdminSelect aria-label="Hub" value={p.get('hub')??''} onChange={e=>filters.set('hub',e.target.value)}><option value="">All hubs</option>{hubs.map(h=><option key={h.id} value={String(h.id)}>{h.name}</option>)}</AdminSelect>}/>} render={(r,i)=>{const id=text(r,'order_id'),mission=text(r,'mission_id'),link=detailPath('packages',id)+(mission?`?${new URLSearchParams({mission})}`:'');return <TableRow key={id}><TableCell>{i+1}</TableCell><TableCell><Link className="ah-id" to={link} state={{back:loc.pathname+loc.search}}>{id}</Link></TableCell><TableCell>{mission?<Link className="ah-id" to={detailPath('missions',mission)} state={{back:loc.pathname+loc.search}}>{mission}</Link>:'—'}</TableCell><TableCell>{hub(r,'origin')}</TableCell><TableCell>{hub(r,'destination')}</TableCell><TableCell>{metric(r,'kg','payload_kg','payload_weight_kg')}</TableCell><TableCell><Badge value={status(r)}/></TableCell><TableCell><Link className="text-button" to={link} state={{back:loc.pathname+loc.search}}>View</Link></TableCell></TableRow>;}}/>}</HistoryShell>;
 }
+/** Shared order summary: the same fields in Mission Details and legacy Package Details. */
+function OrderSummary({r,milestones,origin,originName,destination,destinationName}:{r:RecordData;milestones:ReturnType<typeof orderMilestones>;origin:string;originName:string;destination:string;destinationName:string}){
+    // Show only contact data supplied by the existing order/history responses.
+    // The customer who placed an order is not necessarily its sender.
+    const customer = record(r.customer), sender = record(r.sender);
+    const recipient = record(r.recipient), receiver = record(r.receiver);
+    const contactFacts: [string, string][] = [
+        ['Customer name', text(r, 'customer_name') || text(customer, 'full_name', 'name')],
+        ['Customer phone', text(r, 'customer_phone') || text(customer, 'phone', 'phone_number')],
+        ['Sender name', text(r, 'sender_name') || text(sender, 'full_name', 'name')],
+        ['Sender phone', text(r, 'sender_phone') || text(sender, 'phone', 'phone_number')],
+        ['Sender email', text(r, 'sender_email') || text(sender, 'email')],
+        ['Recipient name', text(r, 'recipient_name', 'receiver_name') || text(recipient, 'full_name', 'name') || text(receiver, 'full_name', 'name')],
+        ['Recipient phone', text(r, 'recipient_phone', 'receiver_phone') || text(recipient, 'phone', 'phone_number') || text(receiver, 'phone', 'phone_number')],
+        ['Recipient email', text(r, 'recipient_email', 'receiver_email') || text(recipient, 'email') || text(receiver, 'email')],
+    ];
+    const availableContactFacts = contactFacts.filter(([, value]) => Boolean(value && value !== '—'));
+    const packageFacts: [string, string][] = [
+        ['Package label', text(r, 'package_label')],
+        ['Package type', adminDisplayText(text(r, 'package_type'))],
+        ['Payload', metric(r, 'kg', 'payload_kg', 'payload_weight_kg')],
+    ];
+    const size = text(r, 'package_size');
+    if (size) packageFacts.push(['Package size', size]);
+    if (typeof r.has_insurance === 'boolean') packageFacts.push(['Insurance', r.has_insurance ? 'Yes' : 'No']);
+    return <div className="space-y-4">
+          <section>
+            <h3 className="mb-3 text-sm font-semibold">Order information</h3>
+            <Facts values={[["Delivery mode",adminDisplayText(text(r,'delivery_mode'))],["Payment status",adminDisplayText(text(r,'payment_status'))],["Created at",dateText(text(r,'created_at'))]]}/>
+          </section>
+          {availableContactFacts.length>0&&<section className="border-t border-border pt-4">
+            <h3 className="mb-3 text-sm font-semibold">Contact information</h3>
+            <Facts values={availableContactFacts}/>
+          </section>}
+          <section className="border-t border-border pt-4">
+            <h3 className="mb-3 text-sm font-semibold">Package information</h3>
+            <Facts values={packageFacts.filter(([, value]) => Boolean(value && value !== '—'))}/>
+          </section>
+          <section className="border-t border-border pt-4">
+            <h3 className="mb-3 text-sm font-semibold">Delivery information</h3>
+            <Facts values={[["Origin Hub",assetLink('hubs',origin,originName)],["Destination Hub",assetLink('hubs',destination,destinationName)],["Received at origin",dateText(milestones.received)],["Received at destination",dateText(milestones.destination)],["Customer pickup",dateText(milestones.pickup)]]}/>
+          </section>
+        </div>;
+}
+
+
+function MissionOrdersDialog({mission,missionEvents,onClose}:{mission:HistoryMission;missionEvents:HistoryEvent[];onClose:()=>void}){
+    const ids=[...new Set(mission.orderIds)];
+    const [chosen,setChosen]=useState(ids[0]??'');
+    const orderId=ids.includes(chosen)?chosen:ids[0]??'';
+    const primary=text(mission.raw,'order_id','orderId');
+    const bundled=mission.raw.bundled_order_ids??mission.raw.bundledOrderIds;
+    const orderRole=(id:string,index:number)=>id===primary?'Primary order':Array.isArray(bundled)&&bundled.includes(id)?'Bundled order':`Order ${index+1}`;
+    const [evidence,setEvidence]=useState<{orderId:string;event:HistoryEvent}|null>(null);
+    const activeEvidence=evidence?.orderId===orderId?evidence.event:null;
+    return <DialogPrimitive.Root open onOpenChange={open=>{if(!open)onClose();}}>
+        <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="ah-evidence-overlay ah-orders-overlay">
+                <DialogPrimitive.Content className="admin-dialog-typography ah-evidence-dialog ah-orders-dialog" aria-describedby={undefined}>
+                    <header className="ah-orders-head">
+                        <div><DialogPrimitive.Title>{activeEvidence?'Operation Evidence':'Delivery orders'}</DialogPrimitive.Title><small>{mission.id}{activeEvidence?` · ${orderId}`:''}</small></div>
+                        <span className="ah-orders-count">{ids.length} {ids.length===1?'order':'orders'}</span>
+                    </header>
+                    {!activeEvidence&&ids.length>1&&<div className="ah-orders-picker" role="group" aria-label="Select delivery order">
+                        {ids.map((id,i)=><button type="button" key={id} aria-pressed={id===orderId} onClick={()=>{setChosen(id);setEvidence(null);}}><small>{orderRole(id,i)}</small><strong>{id}</strong></button>)}
+                    </div>}
+                    <div className="ah-evidence-body ah-orders-body" key={`${orderId}:${activeEvidence?'evidence':'details'}`}>
+                        {activeEvidence?<EvidenceGallery event={activeEvidence}/>:<MissionOrderContent key={orderId} orderId={orderId} mission={mission} missionEvents={missionEvents} onEvidence={event=>setEvidence({orderId,event})}/>}
+                    </div>
+                    <footer className="ah-orders-footer">
+                        {activeEvidence&&<ActionButton variant="secondary" onClick={()=>setEvidence(null)}><ArrowLeft size={14}/>Back</ActionButton>}
+                        <ActionButton variant="secondary" onClick={onClose}>Close</ActionButton>
+                    </footer>
+                </DialogPrimitive.Content>
+            </DialogPrimitive.Overlay>
+        </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>;
+}
+
+function MissionOrderContent({orderId,mission,missionEvents,onEvidence}:{orderId:string;mission:HistoryMission;missionEvents:HistoryEvent[];onEvidence:(event:HistoryEvent)=>void}){
+    const {name}=useHubs(),users=useTechnicians();
+    const order=useLoad(`order-detail:${orderId}`,()=>getOrderDetail(orderId),!!orderId);
+    const history=useLoad(`package-history-record:${orderId}`,()=>getPackageHistoryRecord(orderId),!!orderId);
+    const proof=useLoad(`order-proof:${orderId}`,()=>orderProofHistory(orderId),!!orderId);
+    const r=mergePresent(history.data??{},proof.data?.order??{},order.data??{});
+    r.milestones=mergePresent(record(history.data?.milestones),record(proof.data?.order.milestones),record(order.data?.milestones));
+    // Never show another order's evidence, even if it shares the same mission.
+    const belongs=(e:HistoryEvent)=>e.order===orderId&&(!text(e.details,'order_id')||text(e.details,'order_id')===orderId);
+    const ownEvents=(proof.data?.items??[]).filter(belongs);
+    const items=combineProof([...ownEvents,...missionEvents.filter(e=>e.mission===mission.id&&belongs(e))]);
+    const milestones=orderMilestones(r,ownEvents);
+    const origin=text(r,'origin_hub_id')||text(record(r.origin_hub),'id'),destination=text(r,'destination_hub_id')||text(record(r.destination_hub),'id');
+    const originName=text(record(r.origin_hub),'name')||text(r,'origin_hub_name')||name(origin),destinationName=text(record(r.destination_hub),'name')||text(r,'destination_hub_name')||name(destination);
+    const hasDetails=Boolean(order.data||Object.keys(history.data??{}).length||Object.keys(proof.data?.order??{}).length);
+    return <>
+        <div className="ah-orders-summary-head"><strong>{orderId}</strong>{text(r,'status','order_status')&&<Badge value={adminDisplayText(text(r,'status','order_status'))}/>}</div>
+        <LoadState {...order} label="Loading order details…"/><LoadState {...history} label="Loading package history…"/>
+        {hasDetails&&<OrderSummary r={r} milestones={milestones} origin={origin} originName={originName} destination={destination} destinationName={destinationName}/>}
+        {!hasDetails&&!order.loading&&!history.loading&&!proof.loading&&<p className="ah-empty">Order details unavailable.</p>}
+        <section className="ah-orders-evidence">
+            <h3>Package handling history</h3>
+            <LoadState {...proof} label="Loading order evidence…"/><Partial partial={proof.data?.partial}/>
+            <LoadState {...users} label="Loading technician names…"/>
+            {items.map(e=>{const actor=users.name(text(e.details,'technician_id')||e.actor,text(e.details,'technician_name'));return <div className="ah-orders-event" key={e.id}>
+                <div><strong>{e.stage}</strong><small>{[e.hub?name(e.hub):'',dateText(e.at),actor==='—'?'':actor].filter(Boolean).join(' · ')}</small></div>
+                {e.photos.length>0||e.checklist!=null?<EvidenceButton event={e} onClick={()=>onEvidence({...e,hub:name(e.hub),actor})}/>:<span className="ah-muted">No evidence</span>}
+            </div>;})}
+            {!items.length&&!proof.loading&&!proof.error&&<p className="ah-empty">No recorded handling events found.</p>}
+        </section>
+    </>;
+}
+
 export function AdminPackageDetailPage(){
     const {orderId=''}=useParams(),loc=useLocation(),back=useBack(paths.packages),{name}=useHubs(),users=useTechnicians();
     const hint=new URLSearchParams(loc.search).get('mission')||'';
@@ -134,8 +254,6 @@ export function AdminPackageDetailPage(){
     const r=mergePresent(history.data??{},proof.data?.order??{},order.data??{}),rawEvents=proof.data?.items.filter(e=>e.order===orderId)??[];
     r.milestones=mergePresent(record(history.data?.milestones),record(proof.data?.order.milestones),record(order.data?.milestones));
     const milestones=orderMilestones(r,rawEvents);
-    const customerId=text(r,'customer_id','sender_id')||text(record(r.customer),'id')||text(record(r.sender),'id');
-    const sender=text(r,'sender_name','customer_name')||text(record(r.sender),'full_name','name')||text(record(r.customer),'full_name','name')||(customerId?users.name(customerId):'—');
     const ids=[...new Set([...orderMissionIds(r,rawEvents,hint),...(lookup.data??[])])].sort();
     const missions=useLoad(`order-missions:${orderId}:${ids.join(',')}`,()=>orderMissions(ids,orderId),ids.length>0);
     const verified=missions.data?.items.map(m=>m.id).sort()??[];
@@ -145,7 +263,11 @@ export function AdminPackageDetailPage(){
     const originName=text(record(r.origin_hub),'name')||text(r,'origin_hub_name')||name(origin),destinationName=text(record(r.destination_hub),'name')||text(r,'destination_hub_name')||name(destination);
     const returnTo=loc.pathname+loc.search;
     return <HistoryShell title="Package Details" back={back} refresh={()=>{order.reload();proof.reload();history.reload();lookup.reload();missions.reload();evidence.reload();users.reload();}}>
-      <OperatorPanel title={orderId} action={text(r,'status','order_status')?<Badge value={adminDisplayText(text(r,'status','order_status'))}/>:undefined}><LoadState {...order} label="Loading order details…"/><LoadState {...history} label="Loading package history…"/>{(order.data||proof.data?.order||history.data)&&<Facts values={[["Order ID",orderId],["Sender",sender],["Recipient",text(r,'recipient_name','receiver_name')||text(record(r.recipient),'full_name','name')||text(record(r.receiver),'full_name','name')],["Package label",text(r,'package_label')],["Package type",adminDisplayText(text(r,'package_type'))],["Payload",metric(r,'kg','payload_kg','payload_weight_kg')],["Delivery mode",adminDisplayText(text(r,'delivery_mode'))],["Payment status",adminDisplayText(text(r,'payment_status'))],["Delivery fee",metric(r,'VND','delivery_fee','total_fee')],["Origin Hub",assetLink('hubs',origin,originName)],["Destination Hub",assetLink('hubs',destination,destinationName)],["Created at",dateText(text(r,'created_at'))],["Requested delivery",dateText(text(r,'requested_delivery_at'))],["Received at origin",dateText(milestones.received)],["Received at destination",dateText(milestones.destination)],["Customer pickup",dateText(milestones.pickup)]]}/>}</OperatorPanel>
+      <OperatorPanel title={orderId} action={text(r,'status','order_status')?<Badge value={adminDisplayText(text(r,'status','order_status'))}/>:undefined}>
+        <LoadState {...order} label="Loading order details…"/>
+        <LoadState {...history} label="Loading package history…"/>
+        {(order.data||proof.data?.order||history.data)&&<OrderSummary r={r} milestones={milestones} origin={origin} originName={originName} destination={destination} destinationName={destinationName}/>}
+      </OperatorPanel>
       <OperatorPanel title="Mission & Flight Information"><LoadState {...lookup} label="Finding related missions…"/><LoadState {...missions} label="Loading mission and flight details…"/><Partial partial={missions.data?.partial}/>{missions.data?.items.map(m=><div className="ah-package-mission" key={m.id}><div className="ah-package-mission-head"><Link className="ah-id" to={detailPath('missions',m.id)} state={{back:returnTo}}>{m.id}</Link><div className="ah-actions"><Badge value={m.status}/><Link className="text-button" to={detailPath('missions',m.id)} state={{back:returnTo}}>View mission</Link><ReplayAction mission={m} back={returnTo}/></div></div><Facts values={[["Flight ID",m.flightId],["Drone",assetLink('drones',m.drone)],["Route",m.route||`${name(m.origin)} → ${name(m.destination)}`],["Departure",dateText(m.departed)],["Arrival",dateText(m.arrived)],["Actual duration",flightDuration(m)],["Total distance",<FlightDistance mission={m}/>],["Energy consumed",metric(m.raw,'Wh','energy_wh')],["Flight legs",m.legs.length||'—'],["Orders in mission",m.orderIds.length||'—']]}/><RouteLine mission={m} uses={[]} name={name}/></div>)}{!lookup.loading&&!missions.loading&&!ids.length&&<div className="ah-empty">No linked missions found.</div>}</OperatorPanel>
       <OperatorPanel title="Package Handling History"><LoadState {...proof} label="Loading order evidence…"/><LoadState {...evidence} label="Loading mission evidence…"/><Partial partial={proof.data?.partial||evidence.data?.partial}/><LoadState {...users} label="Loading technician names…"/>{items.length>0||(!proof.loading&&!evidence.loading)?<HubOperations items={items} name={name} actor={users.name} onSelect={setSelected} origin={origin} destination={destination}/>:null}</OperatorPanel>
       <EvidenceViewer event={selected} onClose={()=>setSelected(null)}/>

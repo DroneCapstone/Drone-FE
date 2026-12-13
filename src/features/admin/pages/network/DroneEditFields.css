@@ -1,0 +1,40 @@
+/* Edit Drone only: retain the normal light-gray surface for locked fields. */
+.admin-dialog-typography .drone-edit-fields .drone-edit-locked-control {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+.admin-dialog-typography .drone-edit-fields .drone-edit-locked-control > input:disabled {
+  background: var(--surface-2, #f8f9fa) !important;
+  color: var(--muted, #6c727e) !important;
+  border-color: var(--border, #e2e5e9) !important;
+  padding-inline-end: 36px !important;
+  opacity: 1;
+  cursor: not-allowed;
+  box-shadow: none !important;
+  -webkit-text-fill-color: currentColor;
+}
+.admin-dialog-typography .drone-edit-fields .drone-edit-lock-icon {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted, #6c727e);
+  pointer-events: none;
+}
+/* The normal surface is white in light mode and theme-aware in dark mode. */
+.admin-dialog-typography .drone-edit-fields :is(input:not([readonly]), button.admin-select-control[role="combobox"]) {
+  background: var(--surface, #fff) !important;
+}
+.admin-dialog-typography .drone-edit-fields :is(input:not([readonly]), button.admin-select-control[role="combobox"]):not(:disabled):is(:focus, :focus-visible, [data-state="open"]) {
+  border-color: var(--admin-control-accent, #ff6b00) !important;
+  outline: none;
+  box-shadow: none !important;
+}
+
+/* DropdownSelect uses important Tailwind utilities in every trigger state.
+ * Override the surface token on this trigger only, not on its portal/menu. */
+.admin-dialog-typography .drone-edit-fields button.admin-select-control[role="combobox"] {
+  --dropdown-surface-2: var(--surface, #fff);
+  background-color: var(--surface, #fff) !important;
+}

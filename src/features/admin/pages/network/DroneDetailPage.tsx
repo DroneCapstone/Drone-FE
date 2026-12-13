@@ -7,19 +7,65 @@ import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { ArrowLeft, Lock, Pencil } from 'lucide-react';
 import { ActionButton } from '../../../../components/ui/ActionButton';
 import { Dialog, DialogTitle } from '../../../../components/ui/Dialog';
 import { AdminDialogContent as DialogContent } from '../../components/AdminDialogContent';
 import { AdminPageShell } from '../../components/AdminPageShell';
-import { DetailBadge, DetailCard, DetailRow, detailTabs } from '../../components/drone-detail/DroneDetailUI';
-import { adminOperationsApi, apiError, type DroneOverviewApi, type DroneMaintenanceApi, type WorkOrderApi, type FlightHistoryApi, type HubApi } from '../../api/adminOperationsApi';
+import { DetailBadge, DetailCard, DetailRow, MasterFact, detailTabs } from '../../components/drone-detail/DroneDetailUI';
+import { adminOperationsApi, adminRequest, apiError, type DroneUpdateApi, type DroneOverviewApi, type DroneMaintenanceApi, type WorkOrderApi, type FlightHistoryApi, type HubApi } from '../../api/adminOperationsApi';
 import type { DetailTab } from '../../components/drone-detail/droneDetailData';
 import '../../components/drone-detail/DroneDetail.css';
+import './DroneEditFields.css';
 
 const dateText = formatAdminDateTime;
 const adminActive = (value: string) => value.toUpperCase() === 'ACTIVE';
 const flying = (value: string) => value.toUpperCase().replace(/[_ ]/g, '') === 'INFLIGHT';
+const assignedHubKey = (d: DroneOverviewApi) => String(d.assigned_hub_id ?? d.current_hub_id ?? d.hub_id ?? '');
+function hubChangeError(d: DroneOverviewApi): string | null {
+  const status = String(d.status ?? '').trim().toUpperCase();
+  if (['INFLIGHT', 'FLYING'].includes(status.replace(/[ _-]/g, ''))) {
+    return 'Cannot change Hub while the drone is in flight.';
+  }
+  if (String(d.admin_state ?? '').trim().toUpperCase() !== 'ACTIVE') {
+    return 'Only active drones can be reassigned.';
+  }
+  if (d.installed_battery_id) return 'Remove the installed battery before changing Hub.';
+  if (status !== 'AVAILABLE') return 'The drone must be available before changing Hub.';
+  return null;
+}
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+// The existing Operator mission-list endpoint includes scheduled missions, unlike flight history.
+// Do not use a partial/unknown response as proof that the drone has no reservation.
+function missionRows(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload;
+  const envelope = asRecord(payload);
+  for (const key of ['data', 'missions', 'items', 'results']) {
+    const value = envelope[key];
+    if (!value || typeof value !== 'object') continue;
+    const items = missionRows(value);
+    const total = envelope.total ?? envelope.total_count;
+    if ((total != null && (!Number.isFinite(Number(total)) || Number(total) > items.length)) ||
+      envelope.has_more === true || envelope.has_next === true || envelope.next || envelope.next_page) {
+      throw new Error('Cannot verify all mission reservations. Hub change is unavailable.');
+    }
+    return items;
+  }
+  throw new Error('Cannot verify mission reservations. Hub change is unavailable.');
+}
+function hasUnresolvedMission(payload: unknown, droneId: string): boolean {
+  const terminal = new Set(['COMPLETED', 'MISSION_COMPLETED', 'ARRIVAL_COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED', 'CANCELED']);
+  return missionRows(payload).some(item => {
+    const row = asRecord(item);
+    const status = String(row.status ?? row.mission_status ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+    if (terminal.has(status)) return false;
+    const id = row.drone_id ?? row.droneId;
+    // Missing assignment metadata on a nonterminal record is not enough to establish safety.
+    if (id == null) return !('drone_id' in row || 'droneId' in row);
+    return String(id) === droneId;
+  });
+}
 const maintenanceTone = (value: string): 'red' | 'green' => value.toUpperCase() === 'OVERDUE' ? 'red' : 'green';
 
 export function DroneDetailPage() {
@@ -47,7 +93,7 @@ export function DroneDetailPage() {
   // const [adjustingBattery, setAdjustingBattery] = useState(false);
   // const [batteryDraft, setBatteryDraft] = useState({ pct: 100, reason: '' });
   const [installedCharge, setInstalledCharge] = useState<{ snapshot: DroneOverviewApi; level: number | null } | null>(null);
-  const [draft, setDraft] = useState({ name: '', payload: 0, speed: 0, hub: '' });
+  const [draft, setDraft] = useState({ name: '', hub: '' });
 
   async function refresh() {
     if (!droneId) return;
@@ -55,7 +101,7 @@ export function DroneDetailPage() {
     try {
       const [d, hs] = await Promise.all([adminOperationsApi.drone(droneId), adminOperationsApi.hubs()]);
       setDrone(d); setHubs(hs);
-      setDraft({ name: d.name, payload: d.payload_capacity_kg, speed: d.max_speed, hub: String(d.assigned_hub_id ?? d.current_hub_id ?? d.hub_id ?? '') });
+      setDraft({ name: d.name, hub: assignedHubKey(d) });
       setError('');
     } catch (cause) { setError(apiError(cause)); }
     finally { setLoading(false); }
@@ -95,16 +141,63 @@ export function DroneDetailPage() {
     return () => { live = false; };
   }, [droneId, tab]);
 
+  function openEdit() {
+    if (!drone || saving) return;
+    setDraft({ name: drone.name, hub: assignedHubKey(drone) });
+    setError('');
+    setEditing(true);
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!drone || saving) return;
-    const hub = hubs.find((h) => String(h.id) === draft.hub);
-    if (!draft.name.trim() || !Number.isFinite(draft.payload) || draft.payload <= 0 || !Number.isFinite(draft.speed) || draft.speed <= 0 || !hub) {
-      setError('Enter a valid name, payload, max speed and Hub.'); return;
-    }
+    const name = draft.name.trim();
+    if (!name) { setError('Drone name is required.'); return; }
+    const hubChanged = draft.hub !== assignedHubKey(drone);
+    const nameChanged = name !== drone.name;
+    if (!hubChanged && !nameChanged) { setEditing(false); return; }
     setSaving(true); setError('');
     try {
-      await adminOperationsApi.updateDrone(drone.id, { name: draft.name.trim(), payload_capacity_kg: draft.payload, max_speed: draft.speed, current_hub_id: hub.id });
+      const update: DroneUpdateApi = {};
+      if (nameChanged) update.name = name;
+      // Locked model, payload and speed are never sent by this Edit dialog.
+      if (hubChanged) {
+        const selectedHub = hubs.find(h => String(h.id) === draft.hub);
+        const localError = hubChangeError(drone);
+        if (localError) throw new Error(localError);
+        if (!selectedHub || selectedHub.status?.trim().toUpperCase() !== 'ACTIVE') {
+          throw new Error('Select an active Hub.');
+        }
+        // Validate on Save, then recheck after physical relocation confirmation
+        // so a reservation/status change while the confirmation is open is caught.
+        const signal = new AbortController().signal;
+        async function validateHubChange(original: DroneOverviewApi): Promise<HubApi> {
+          const [latest, target] = await Promise.all([
+            adminRequest<DroneOverviewApi>(`/admin/fleet/drones/${encodeURIComponent(original.id)}`, { signal }),
+            adminRequest<HubApi>(`/admin/system/hubs/${encodeURIComponent(draft.hub)}`, { signal }),
+          ]);
+          if (latest.id !== original.id || assignedHubKey(latest) !== assignedHubKey(original) ||
+            latest.current_hub_id !== original.current_hub_id) {
+            throw new Error('Drone assignment has changed. Close and reload the details before editing.');
+          }
+          const latestError = hubChangeError(latest);
+          if (latestError) throw new Error(latestError);
+          if (!draft.hub || String(target.id) !== draft.hub || target.status?.trim().toUpperCase() !== 'ACTIVE') {
+            throw new Error('Select an active Hub.');
+          }
+          const missions = await adminRequest<unknown>('/missions/', { signal });
+          if (hasUnresolvedMission(missions, original.id)) {
+            throw new Error('This drone has an unresolved or scheduled Mission. Hub change is not allowed.');
+          }
+          return target;
+        }
+        await validateHubChange(drone);
+        if (!(await confirmAction({ title: 'Confirm Hub change', message: `Confirm that ${drone.id} has physically been transferred to ${selectedHub.name}. This updates its recorded current Hub.`, confirmLabel: 'Confirm' }))) return;
+        const target = await validateHubChange(drone);
+        // The existing PUT contract updates the CURRENT hub, not an independent home-hub field.
+        update.current_hub_id = target.id;
+      }
+      await adminOperationsApi.updateDrone(drone.id, update);
       setEditing(false); setNotice('Drone updated successfully.'); await refresh();
     } catch (cause) { setError(apiError(cause)); }
     finally { setSaving(false); }
@@ -147,63 +240,100 @@ export function DroneDetailPage() {
 
   return <AdminPageShell title={drone?.id ?? droneId ?? 'Drone'} description={drone ? `${drone.model} · ${hubName}` : ''}
     actions={drone ? <ActionButton variant={adminActive(drone.admin_state) ? 'danger' : 'secondary'} disabled={saving || (adminActive(drone.admin_state) && flying(drone.status))} onClick={() => void toggleActive()}>{adminActive(drone.admin_state) ? 'Deactivate' : 'Activate'}</ActionButton> : undefined}>
-    <Link className="mb-4 inline-flex items-center gap-2 text-sm text-orange-600" to="/admin/network/drones"><ArrowLeft size={15}/>Back to Drones</Link>
+    <Link className="mb-4 inline-flex items-center gap-2 text-sm text-orange-600" to="/admin/network/drones"><ArrowLeft size={15} />Back to Drones</Link>
     <div className="admin-drone-detail">
       {loading && <OperatorLoadingState label="Loading drone details…" compact />}
-      {error && <p role="alert" className="dd-error">{error}</p>}
+      {error && !editing && <p role="alert" className="dd-error">{error}</p>}
       {notice && <p role="status" className="dd-notice">{notice}</p>}
       {!loading && drone && <>
         <div className="dd-tabs" role="tablist" aria-label="Drone detail tabs">{detailTabs.map(({ id, label }) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'dd-tab is-active' : 'dd-tab'} onClick={() => setTab(id)}>{label}</button>)}</div>
         {tabPending && <OperatorLoadingState label="Loading details…" compact />}
         {(tab === 'overview' || (!tabPending && tabResult?.ok)) && <div role="tabpanel">
-        {tab === 'overview' && <div className="dd-overview">
-          <DetailCard title="Drone information" action={<button type="button" className="dd-edit-btn" onClick={() => setEditing(true)}><Pencil size={15}/> Edit</button>}>
-            <div className="dd-master-fields-grid">
-              {readonlyFact('Drone name', drone.name)}{readonlyFact('Model', drone.model)}
-              {readonlyFact('Maximum payload (kg)', drone.payload_capacity_kg)}
-              {readonlyFact('Assigned Hub', hubName)}
-            </div>
-          </DetailCard>
-          <div className="dd-grid-two"><DetailCard title="Operational information"><div className="dd-rows">
-            <DetailRow label="Operational status">{drone.status}</DetailRow>
-            <DetailRow label="Activation status"><DetailBadge tone={adminActive(drone.admin_state) ? 'green' : 'gray'}>{drone.admin_state}</DetailBadge></DetailRow>
-            <DetailRow label="Current Hub">{drone.current_hub_name ?? hubName}</DetailRow>
-            {/* Manual battery level adjustment is disabled in Drone Details.
+          {tab === 'overview' && <div className="dd-overview">
+            <DetailCard title="Drone information" action={<button type="button" className="dd-edit-btn" style={{ boxSizing: 'border-box', width: 'fit-content', minWidth: 0, height: 32, minHeight: 32, padding: '0 10px', whiteSpace: 'nowrap' }} onClick={openEdit}><Pencil size={15} /> Edit</button>}>
+              <div className="dd-master-fields-grid">
+                {readonlyFact('Drone name', drone.name)}{readonlyFact('Model', drone.model)}
+                {readonlyFact('Maximum payload (kg)', drone.payload_capacity_kg)}
+                {readonlyFact('Assigned Hub', hubName)}
+              </div>
+            </DetailCard>
+            <div className="dd-grid-two"><DetailCard title="Operational information"><div className="dd-rows">
+              <DetailRow label="Operational status">{drone.status}</DetailRow>
+              <DetailRow label="Activation status"><DetailBadge tone={adminActive(drone.admin_state) ? 'green' : 'gray'}>{drone.admin_state}</DetailBadge></DetailRow>
+              <DetailRow label="Current Hub">{drone.current_hub_name ?? hubName}</DetailRow>
+              {/* Manual battery level adjustment is disabled in Drone Details.
             <DetailRow label="Battery level"><span className="inline-flex items-center gap-2">{drone.battery_level_pct == null ? '—' : `${drone.battery_level_pct}%`}
               <button type="button" className="dd-edit-btn" disabled={!drone.installed_battery_id || flying(drone.status)} title={flying(drone.status) ? 'Cannot change battery level while the drone is in flight' : !drone.installed_battery_id ? 'No battery installed' : 'Adjust battery level'} onClick={() => { setBatteryDraft({ pct: drone.battery_level_pct ?? 100, reason: '' }); setError(''); setAdjustingBattery(true); }}><BatteryCharging size={15}/> Adjust</button></span></DetailRow>
             */}
-            <DetailRow label="Installed battery">{drone.installed_battery_id ? <Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(drone.installed_battery_id)}`}>{drone.installed_battery_id}</Link> : 'Not installed'}</DetailRow>
-            {drone.installed_battery_id && <DetailRow label="Charge level (%)">{chargeLevel == null ? '—' : <span className="dd-progress-value">{chargeLevel}%<span className="dd-progress" aria-hidden="true"><span style={{ width: `${chargeLevel}%` }} /></span></span>}</DetailRow>}
-          </div></DetailCard><DetailCard title="Maintenance status"><div className="dd-rows">
-            <DetailRow label="Schedule status">{ms?.schedule_status ?? '—'}</DetailRow><DetailRow label="Open work orders">{ms?.open_work_orders ?? 0}</DetailRow>
-            <DetailRow label="Last maintenance">{dateText(ms?.last_maintenance)}</DetailRow><DetailRow label="Next maintenance">{dateText(ms?.next_maintenance)}</DetailRow>
-          </div></DetailCard></div>
-          <div className="dd-grid-bottom"><DetailCard title="Work orders"><div className="dd-rows"><DetailRow label="Open work orders">{ms?.open_work_orders ?? 0}</DetailRow><DetailRow label="Completed work orders">{ms?.completed_work_orders ?? 0}</DetailRow></div><Link className="dd-action-link" to={`/admin/operations/maintenance?drone=${encodeURIComponent(drone.id)}`} state={{back:`/admin/network/drones/${encodeURIComponent(drone.id)}`}}>View all</Link></DetailCard>
-            <DetailCard title="Flight activity"><div className="dd-rows"><DetailRow label="Last flight">{dateText(flight?.last_flight)}</DetailRow><DetailRow label="Total flights">{flight?.total_flights ?? 0}</DetailRow><DetailRow label="Total flight hours">{flight?.total_flight_hours ?? 0} h</DetailRow></div><Link className="dd-action-link" to={`/admin/operations/missions?drone=${encodeURIComponent(drone.id)}`} state={{back:`/admin/network/drones/${encodeURIComponent(drone.id)}`}}>View history</Link><Link className="dd-action-link" to={`/admin/operations/missions/swaps?drone=${encodeURIComponent(drone.id)}`} state={{back:`/admin/network/drones/${encodeURIComponent(drone.id)}`}}>Battery history</Link></DetailCard></div>
-        </div>}
-        {tab === 'maintenance' && maintenance && <div className="dd-tab-stack"><div className="dd-grid-two">
-          <DetailCard title="Maintenance overview"><div className="dd-rows"><DetailRow label="Schedule status"><DetailBadge tone={maintenanceTone(maintenance.maintenance_schedule)}>{maintenance.maintenance_schedule}</DetailBadge></DetailRow><DetailRow label="Open work orders">{maintenance.open_work_orders}</DetailRow><DetailRow label="Completed work orders">{maintenance.completed_work_orders}</DetailRow>
-          {Object.entries(maintenance.maintenance_overview ?? {}).filter(([key, v]) => !isSerialField(key) && (typeof v === 'string' || typeof v === 'number')).map(([key, value]) => <DetailRow key={key} label={key.replace(/_/g, ' ')}>{String(value ?? '—')}</DetailRow>)}</div></DetailCard>
-          <DetailCard title="Recent technician records">{renderOrders(maintenance.recent_technician_records ?? [])}</DetailCard>
-        </div></div>}
-        {tab === 'orders' && <DetailCard title="Work orders">{renderOrders(orders)}</DetailCard>}
-        {tab === 'flights' && flights && <DetailCard title="Flight history"><div className="dd-rows"><DetailRow label="Total flights">{flights.total_flights}</DetailRow><DetailRow label="Flight hours">{flights.flight_hours} h</DetailRow></div><div className="dd-table-scroll"><OperatorTable className="dd-table"><TableHeader><TableRow><TableHead>Flight</TableHead><TableHead>Mission</TableHead><TableHead>Route</TableHead><TableHead>Departure</TableHead><TableHead>Flight status</TableHead></TableRow></TableHeader><TableBody>
-          {flights.flights.map((f, i) => <TableRow key={f.flight_code ?? f.flight_id ?? f.id ?? i}><TableCell>{f.flight_code ?? f.flight_id ?? f.id ?? '—'}</TableCell><TableCell>{f.mission_id ?? '—'}</TableCell><TableCell>{f.route ?? '—'}</TableCell><TableCell>{dateText(f.departure ?? f.departed_at)}</TableCell><TableCell>{f.status ?? '—'}</TableCell></TableRow>)}
-          {flights.flights.length === 0 && <TableRow><TableCell colSpan={5}>No flight history.</TableCell></TableRow>}
-        </TableBody></OperatorTable></div></DetailCard>}
+              <DetailRow label="Installed battery">{drone.installed_battery_id ? <Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(drone.installed_battery_id)}`}>{drone.installed_battery_id}</Link> : 'Not installed'}</DetailRow>
+              {drone.installed_battery_id && <DetailRow label="Charge level (%)">{chargeLevel == null ? '—' : <span className="dd-progress-value">{chargeLevel}%<span className="dd-progress" aria-hidden="true"><span style={{ width: `${chargeLevel}%` }} /></span></span>}</DetailRow>}
+            </div></DetailCard>
+              <DetailCard title="Maintenance" action={<Link className="dd-action-link" to={`/admin/operations/maintenance?drone=${encodeURIComponent(drone.id)}`} state={{ back: `/admin/network/drones/${encodeURIComponent(drone.id)}` }}>View work orders</Link>}>
+                <div className="dd-rows">
+                  <DetailRow label="Schedule status">{ms?.schedule_status ?? '—'}</DetailRow>
+                  <DetailRow label="Last maintenance">{dateText(ms?.last_maintenance)}</DetailRow>
+                  {/* <DetailRow label="Next maintenance">{dateText(ms?.next_maintenance)}</DetailRow> */}
+                  <DetailRow label="Open work orders">{ms?.open_work_orders ?? 0}</DetailRow>
+                  <DetailRow label="Completed work orders">{ms?.completed_work_orders ?? 0}</DetailRow>
+                </div>
+              </DetailCard>
+            </div>
+            <DetailCard title="Flight statistics" action={
+              <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
+                <Link className="dd-action-link" to={`/admin/operations/missions?drone=${encodeURIComponent(drone.id)}`} state={{ back: `/admin/network/drones/${encodeURIComponent(drone.id)}` }}>Flight history</Link>
+                <Link className="dd-action-link" to={`/admin/operations/missions/swaps?drone=${encodeURIComponent(drone.id)}`} state={{ back: `/admin/network/drones/${encodeURIComponent(drone.id)}` }}>Battery history</Link>
+              </div>
+            }>
+              <div className="dd-master-grid">
+                <MasterFact label="Last flight">{dateText(flight?.last_flight)}</MasterFact>
+                <MasterFact label="Total flights">{flight?.total_flights ?? 0}</MasterFact>
+                <MasterFact label="Total flight hours">{flight?.total_flight_hours ?? 0} h</MasterFact>
+              </div>
+            </DetailCard>
+          </div>}
+          {tab === 'maintenance' && maintenance && <div className="dd-tab-stack"><div className="dd-grid-two">
+            <DetailCard title="Maintenance overview"><div className="dd-rows"><DetailRow label="Schedule status"><DetailBadge tone={maintenanceTone(maintenance.maintenance_schedule)}>{maintenance.maintenance_schedule}</DetailBadge></DetailRow><DetailRow label="Open work orders">{maintenance.open_work_orders}</DetailRow><DetailRow label="Completed work orders">{maintenance.completed_work_orders}</DetailRow>
+              {Object.entries(maintenance.maintenance_overview ?? {}).filter(([key, v]) => !isSerialField(key) && (typeof v === 'string' || typeof v === 'number')).map(([key, value]) => <DetailRow key={key} label={key.replace(/_/g, ' ')}>{String(value ?? '—')}</DetailRow>)}</div></DetailCard>
+            <DetailCard title="Recent technician records">{renderOrders(maintenance.recent_technician_records ?? [])}</DetailCard>
+          </div></div>}
+          {tab === 'orders' && <DetailCard title="Work orders">{renderOrders(orders)}</DetailCard>}
+          {tab === 'flights' && flights && <DetailCard title="Flight history"><div className="dd-rows"><DetailRow label="Total flights">{flights.total_flights}</DetailRow><DetailRow label="Flight hours">{flights.flight_hours} h</DetailRow></div><div className="dd-table-scroll"><OperatorTable className="dd-table"><TableHeader><TableRow><TableHead>Flight</TableHead><TableHead>Mission</TableHead><TableHead>Route</TableHead><TableHead>Departure</TableHead><TableHead>Flight status</TableHead></TableRow></TableHeader><TableBody>
+            {flights.flights.map((f, i) => <TableRow key={f.flight_code ?? f.flight_id ?? f.id ?? i}><TableCell>{f.flight_code ?? f.flight_id ?? f.id ?? '—'}</TableCell><TableCell>{f.mission_id ?? '—'}</TableCell><TableCell>{f.route ?? '—'}</TableCell><TableCell>{dateText(f.departure ?? f.departed_at)}</TableCell><TableCell>{f.status ?? '—'}</TableCell></TableRow>)}
+            {flights.flights.length === 0 && <TableRow><TableCell colSpan={5}>No flight history.</TableCell></TableRow>}
+          </TableBody></OperatorTable></div></DetailCard>}
         </div>}
       </>}
     </div>
-    <Dialog open={editing} onOpenChange={(open) => !open && setEditing(false)}>{drone && editing && <DialogContent><form onSubmit={(event) => void save(event)}>
+    <Dialog open={editing} onOpenChange={(open) => !open && !saving && (setEditing(false), setError(''))}>{drone && editing && <DialogContent><form onSubmit={(event) => void save(event)}>
       <div className="border-b border-border p-5"><DialogTitle className="text-lg font-semibold">Edit Drone</DialogTitle></div>
-      <div className="fields two p-5">
-        <label><span>Drone name</span><input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })}/></label>
-        <label><span>Maximum payload (kg)</span><input type="number" min={0.01} step="any" required value={draft.payload} onChange={(e) => setDraft({ ...draft, payload: Number(e.target.value) })}/></label>
-        <label><span>Maximum speed</span><input type="number" min={0.01} step="any" required value={draft.speed} onChange={(e) => setDraft({ ...draft, speed: Number(e.target.value) })}/></label>
-        <label><span>Assigned Hub</span><AdminSelect required value={draft.hub} onChange={(e) => setDraft({ ...draft, hub: e.target.value })}><option value="">Select Hub</option>{hubs.filter((h) => h.status?.toUpperCase() === 'ACTIVE' || String(h.id) === draft.hub).map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</AdminSelect></label>
+      <div className="fields two p-5 drone-edit-fields">
+        <label><span>Drone name *</span><input required disabled={saving} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+        <label className="drone-edit-locked-field">
+          <span>Model</span>
+          <div className="drone-edit-locked-control">
+            <input readOnly disabled value={drone.model ?? '—'} />
+            <Lock className="drone-edit-lock-icon" size={14} aria-hidden="true" />
+          </div>
+        </label>
+        <label className="drone-edit-locked-field">
+          <span>Maximum payload (kg)</span>
+          <div className="drone-edit-locked-control">
+            <input readOnly disabled value={drone.payload_capacity_kg ?? '—'} />
+            <Lock className="drone-edit-lock-icon" size={14} aria-hidden="true" />
+          </div>
+        </label>
+        <label className="drone-edit-locked-field">
+          <span>Maximum speed (m/s)</span>
+          <div className="drone-edit-locked-control">
+            <input readOnly disabled value={drone.max_speed ?? '—'} />
+            <Lock className="drone-edit-lock-icon" size={14} aria-hidden="true" />
+          </div>
+        </label>
+        <label className="col-span-full"><span>Assigned Hub</span><AdminSelect disabled={saving} value={draft.hub} onChange={(e) => { setDraft({ ...draft, hub: e.target.value }); setError(''); }}><option value="" disabled>Select Hub</option>{hubs.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</AdminSelect>
+        </label>
       </div>
       {error && <p className="px-5 text-xs text-red-500" role="alert">{error}</p>}
-      <div className="form-actions border-t border-border p-5"><ActionButton variant="secondary" onClick={() => setEditing(false)}>Cancel</ActionButton><ActionButton type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</ActionButton></div>
+      <div className="form-actions border-t border-border p-5"><ActionButton variant="secondary" disabled={saving} onClick={() => { setEditing(false); setError(''); }}>Cancel</ActionButton><ActionButton type="submit" disabled={saving || !draft.name.trim()}>{saving ? 'Saving…' : 'Save changes'}</ActionButton></div>
     </form></DialogContent>}</Dialog>
     {/* Manual battery adjustment dialog disabled.
     <Dialog open={adjustingBattery} onOpenChange={(open) => !open && setAdjustingBattery(false)}>{drone && adjustingBattery && <DialogContent><form onSubmit={(event) => void saveBattery(event)}>

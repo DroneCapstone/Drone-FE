@@ -56,13 +56,30 @@ export const sharedProof=(e:HistoryEvent)=>['DRONE_CHECKIN_RELAY','DRONE_CHECKOU
 export function combineProof(events:HistoryEvent[]):HistoryEvent[]{
     const unique=new Map<string,HistoryEvent>();
     for(const e of events){const stage=canonical(text(e.details,'stage','action'));if(/BATTERY/.test(stage))continue;
-        const leg=text(e.details,'leg_id','arrival_leg_id');const existing=[...unique].find(([,p])=>p.order===e.order&&p.hub===e.hub&&canonical(text(p.details,'stage','action'))===stage&&p.at===e.at&&(!p.mission||!e.mission||p.mission===e.mission)&&(!text(p.details,'leg_id','arrival_leg_id')||!leg||text(p.details,'leg_id','arrival_leg_id')===leg)&&p.photos.some(url=>e.photos.includes(url)));const key=existing?.[0]??JSON.stringify([e.mission,e.order,e.hub,stage||e.stage,e.at,leg,e.at?'':e.photos]);const prev=unique.get(key);unique.set(key,prev?{...prev,mission:prev.mission||e.mission,details:{...e.details,...prev.details,technician_name:text(prev.details,'technician_name')||text(e.details,'technician_name')},photos:[...new Set([...prev.photos,...e.photos])],actor:prev.actor||e.actor,checklist:prev.checklist??e.checklist}:e);}
+        const leg=text(e.details,'leg_id','arrival_leg_id');const existing=[...unique].find(([,p])=>p.order===e.order&&p.hub===e.hub&&canonical(text(p.details,'stage','action'))===stage&&p.at===e.at&&(!p.mission||!e.mission||p.mission===e.mission)&&(!text(p.details,'leg_id','arrival_leg_id')||!leg||text(p.details,'leg_id','arrival_leg_id')===leg)&&p.photos.some(url=>e.photos.includes(url)));const key=existing?.[0]??JSON.stringify([e.mission,e.order,e.hub,stage||e.stage,e.at,leg,e.at?'':e.photos]);const prev=unique.get(key);unique.set(key,prev?{...prev,mission:prev.mission||e.mission,details:{...e.details,...prev.details,technician_name:text(prev.details,'technician_name')||text(e.details,'technician_name')},photos:[...new Set([...prev.photos,...e.photos])],actor:prev.actor||e.actor,note:prev.note||e.note,checklist:prev.checklist??e.checklist}:e);}
     return [...unique.values()].sort((a,b)=>(Date.parse(a.at)||0)-(Date.parse(b.at)||0)).map((e,i)=>({...e,id:i+1}));
 }
-export async function missionOrderImages(m:HistoryMission):Promise<ReadWindow<HistoryEvent>>{
+export async function missionOrderImages(m:HistoryMission, includePickup = false):Promise<ReadWindow<HistoryEvent>>{
     const result=await limitedMap(m.orderIds,orderProofHistory);const ok=result.filter((r):r is PromiseFulfilledResult<Awaited<ReturnType<typeof orderProofHistory>>>=>r.status==='fulfilled');
     if(result.length&&!ok.length)throw (result[0] as PromiseRejectedResult).reason;
-    return {items:combineProof(ok.flatMap(r=>r.value.items).filter(e=>e.mission===m.id||(!e.mission&&canonical(text(e.details,'stage'))==='PACKAGE_RECEIVED_AT_ORIGIN_HUB')).filter(e=>canonical(text(e.details,'stage'))!=='CUSTOMER_PICKUP_CONFIRMED')),partial:ok.length!==result.length||ok.some(r=>r.value.partial)};
+    const stage=(e:HistoryEvent)=>canonical(text(e.details,'stage'));
+    const items=ok.flatMap(r=>{
+        const history=r.value.items;
+        return history.filter(e=>{
+            if(stage(e)!=='CUSTOMER_PICKUP_CONFIRMED')return e.mission===m.id||(!e.mission&&stage(e)==='PACKAGE_RECEIVED_AT_ORIGIN_HUB');
+            if(!includePickup||!m.orderIds.includes(e.order))return false;
+            if(e.mission)return e.mission===m.id;
+            // A pickup without a mission ID is safe to show only when the last
+            // recorded unload for this order explicitly belongs to this mission.
+            if(!e.hub||e.hub!==m.destination||!e.at)return false;
+            const at=Date.parse(e.at);
+            const unloads=history.filter(p=>p.order===e.order&&p.hub===e.hub&&stage(p)==='PACKAGE_UNLOADED_FROM_DRONE'&&p.at&&Date.parse(p.at)<=at);
+            const latest=Math.max(...unloads.map(p=>Date.parse(p.at)));
+            const anchors=unloads.filter(p=>Date.parse(p.at)===latest);
+            return anchors.length>0&&anchors.every(p=>p.mission===m.id);
+        });
+    });
+    return {items:combineProof(items),partial:ok.length!==result.length||ok.some(r=>r.value.partial)};
 }
 export async function getOrderDetail(id:string):Promise<RecordData>{
     const payload=record(await adminRequest<unknown>(`/operator/orders/${encodeURIComponent(id)}`));const r=record(payload.data??payload.order??payload);
