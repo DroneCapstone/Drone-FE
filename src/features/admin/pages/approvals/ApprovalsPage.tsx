@@ -332,7 +332,7 @@ export function ApprovalsPage() {
       <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, type, filter, hubFilter])} showPagination={!loading && !error}>{(start, end) => (
       <div className="table-wrap"><OperatorTable className="admin-pinned-actions">
 
-        <TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Time</TableHead><TableHead>Requested item</TableHead><TableHead>Requesting Hub</TableHead><TableHead>Requested by</TableHead><TableHead>Qty</TableHead><TableHead>Request status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Time</TableHead><TableHead>Requested item</TableHead><TableHead>Requesting Hub</TableHead>{/* <TableHead>Requested by</TableHead> */}<TableHead>Qty</TableHead><TableHead>Request status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
 
         <TableBody>
 
@@ -347,7 +347,7 @@ export function ApprovalsPage() {
 
               <TableCell><strong>{item(entry)}</strong></TableCell>
 
-              <TableCell>{hubName(entry.hubId)}</TableCell><TableCell>{technicianName(entry.technician)}</TableCell><TableCell>{entry.quantity}</TableCell>
+              <TableCell>{hubName(entry.hubId)}</TableCell>{/* <TableCell>{technicianName(entry.technician)}</TableCell> */}<TableCell>{entry.quantity}</TableCell>
 
               <TableCell><ReplacementStatusText status={entryStatus} /></TableCell>
 
@@ -357,7 +357,7 @@ export function ApprovalsPage() {
 
           })}
 
-          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={8} className="text-center">No matching supply requests.</TableCell></TableRow>}
+          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={7} className="text-center">No matching supply requests.</TableCell></TableRow>}
 
         </TableBody>
 

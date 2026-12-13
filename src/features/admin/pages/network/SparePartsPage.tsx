@@ -16,6 +16,7 @@ import { adminOperationsApi, apiError, type HubApi, type PartCategoryApi, type S
 import { SparePartActionDialog, SparePartsBulkReceiveDialog, type StockAction } from '../../components/SparePartsStockDialogs';
 import '../../components/AdminInventoryDialog.css';
 import './SparePartsQuantityDialog.css';
+import './SparePartsTable.css';
 
 const TYPES = ['Motor', 'Propeller', 'ESC', 'FlightController', 'Cable', 'Frame', 'Sensor', 'Battery', 'Camera', 'Landing Gear', 'Gimbal', 'Charger', 'Maintenance Kit', 'Other'];
 type Draft = { name: string; categoryType: string; compatible: string; active: boolean };
@@ -56,12 +57,22 @@ export function SparePartsPage() {
     finally { setLoading(false); }
   }
   useEffect(() => { void refresh(); }, []);
-  const partQuantity = (part: PartCategoryApi) => stocks
-    .filter((item) => item.part_category_id === part.id && (selectedHub === 'all' || String(item.hub_id) === selectedHub))
-    .reduce((sum, item) => sum + item.quantity, 0);
-  const low = (part: PartCategoryApi) => {
-    const rows = stocks.filter((item) => item.part_category_id === part.id && (selectedHub === 'all' || String(item.hub_id) === selectedHub));
-    return rows.some((item) => item.is_low_stock || (Number.isFinite(item.min_stock_threshold) && item.quantity <= item.min_stock_threshold)) || (rows.length > 0 && rows.every((item) => item.quantity === 0));
+  const stockRows = (part: PartCategoryApi) => stocks.filter((item) =>
+    item.part_category_id === part.id && (selectedHub === 'all' || String(item.hub_id) === selectedHub));
+  const partQuantity = (part: PartCategoryApi) => stockRows(part).reduce((sum, item) => sum + item.quantity, 0);
+  const lowStockRows = (part: PartCategoryApi) => stockRows(part).filter((item) =>
+    item.is_low_stock || (Number.isFinite(item.min_stock_threshold) && item.quantity <= item.min_stock_threshold));
+  const low = (part: PartCategoryApi) => lowStockRows(part).length > 0 ||
+    (stockRows(part).length > 0 && stockRows(part).every((item) => item.quantity === 0));
+  const hubNames = (rows: StockApi[]) => [...new Set(rows.map((item) => item.hub_id))]
+    .map((id) => hubs.find((hub) => hub.id === id)?.name || `Hub #${id}`);
+  const stockAlert = (part: PartCategoryApi) => {
+    if (partQuantity(part) === 0) {
+      const names = hubNames(stockRows(part).filter((item) => item.quantity === 0));
+      return names.length ? `Out of stock: ${names.join(', ')}` : 'Out of stock';
+    }
+    const names = hubNames(lowStockRows(part));
+    return names.length ? `Low stock: ${names.join(', ')}` : '';
   };
   const visible = useMemo(() => parts.filter((part) => {
     const ok = `${part.id} ${part.name} ${part.category_type} ${(part.compatible_drone_models ?? []).join(' ')}`.toLowerCase().includes(query.toLowerCase());
@@ -126,20 +137,21 @@ export function SparePartsPage() {
         <AdminSelect value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Stock filter"><option value="ALL">All parts</option><option value="LOW">Low quantity</option><option value="OUT">Out of parts</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></AdminSelect>
       </>} meta={`${visible.length} of ${parts.length} part categories`} />
       <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, filter, selectedHub])}>{(start, end) => (
-<div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Part ID</TableHead><TableHead>Component</TableHead><TableHead>Drone model</TableHead><TableHead>Quantity</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader><TableBody>
-        {visible.slice(start, end).map((part) => <TableRow key={part.id}>
+<div className="table-wrap"><OperatorTable className="admin-pinned-actions admin-spare-parts-table"><TableHeader><TableRow><TableHead className="admin-spare-parts-no">NO.</TableHead><TableHead>Part ID</TableHead><TableHead>Component</TableHead><TableHead>Drone model</TableHead><TableHead>Quantity</TableHead><TableHead className="admin-spare-parts-actions-cell">Actions</TableHead></TableRow></TableHeader><TableBody>
+        {visible.slice(start, end).map((part, index) => <TableRow key={part.id}>
+          <TableCell className="admin-spare-parts-no">{start + index + 1}</TableCell>
           <TableCell><strong>PART-{part.id}</strong></TableCell>
           <TableCell><strong>{part.name}</strong></TableCell>
           <TableCell>{(part.compatible_drone_models ?? []).join(', ') || '—'}</TableCell>
-          <TableCell><strong className={partQuantity(part) === 0 || low(part) ? 'text-red-600' : ''}>{partQuantity(part)}</strong>{partQuantity(part) === 0 ? <small className="!text-red-600">Out of stock</small> : low(part) ? <small className="!text-red-600">{selectedHub === 'all' ? 'Low stock at one or more Hubs' : 'Low stock'}</small> : null}</TableCell>
-          <TableCell><div className="flex flex-wrap items-center gap-2"><ActionButton variant="ghost" onClick={() => openEdit(part)}>Edit</ActionButton><ActionButton variant="secondary" disabled={part.is_active === false} onClick={() => openRestock(part)}>Add quantity</ActionButton>
+          <TableCell className="admin-spare-parts-quantity"><strong className={partQuantity(part) === 0 || low(part) ? 'text-red-600' : ''}>{partQuantity(part)}</strong>{stockAlert(part) && <small className="admin-spare-parts-alert !text-red-600">{stockAlert(part)}</small>}</TableCell>
+          <TableCell className="admin-spare-parts-actions-cell"><div className="admin-spare-parts-actions"><ActionButton variant="ghost" onClick={() => openEdit(part)}>Edit</ActionButton><ActionButton variant="secondary" disabled={part.is_active === false} onClick={() => openRestock(part)}>Add quantity</ActionButton>
             <DropdownMenu><DropdownMenuTrigger className="button button-ghost" type="button">More ▾</DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {([['TRANSFER', 'Transfer'], ['ADJUST', 'Adjust Stock'], ['DISCARD', 'Discard'], ['THRESHOLD', 'Set Threshold']] as const).map(([action, label]) =>
                   <DropdownMenuItem key={action} onClick={() => setStockAction({ action, part })}>{label}</DropdownMenuItem>)}
               </DropdownMenuContent></DropdownMenu></div></TableCell>
         </TableRow>)}
-        {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={5}>No spare part categories found.</TableCell></TableRow>}
+        {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={6}>No spare part categories found.</TableCell></TableRow>}
       </TableBody></OperatorTable></div>
 )}</AdminTablePagination>
     </OperatorPanel>}

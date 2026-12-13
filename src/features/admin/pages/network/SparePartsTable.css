@@ -1,0 +1,70 @@
+/* Scoped to Supply Management > Spare Parts. Keep the shared Admin table UI. */
+.admin-workspace .main-column .admin-typography .operator-ui-table.admin-spare-parts-table {
+  table-layout: auto;
+  width: max-content;
+  min-width: max(100%, 1050px);
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.admin-workspace .main-column .admin-typography .admin-spare-parts-table :is(th, td).admin-spare-parts-actions-cell {
+  width: 1%;
+  min-width: 244px;
+  white-space: nowrap;
+}
+.admin-spare-parts-table .admin-spare-parts-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+}
+.admin-spare-parts-table .admin-spare-parts-actions > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.admin-spare-parts-table .admin-spare-parts-quantity {
+  min-width: 180px;
+}
+.admin-spare-parts-table .admin-spare-parts-alert {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+/* Use the existing shared horizontal scrolling container and pinned Actions. */
+
+/* Preserve full IDs, component names and compatible model names on one line. */
+.admin-workspace .main-column .admin-typography .operator-ui-table.admin-spare-parts-table :is(th, td),
+.admin-workspace .main-column .admin-typography .operator-ui-table.admin-spare-parts-table td > :is(strong, small) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-overflow: clip;
+}
+/* Only the shared Table container scrolls. */
+.admin-workspace .main-column .admin-typography .table-wrap:has(> [data-slot='table-container'] > .admin-spare-parts-table) > [data-slot='table-container'] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+/* Keep actions accessible during horizontal scroll, without a vertical divider. */
+.admin-workspace .main-column .admin-typography .operator-ui-table.admin-spare-parts-table :is(th, td).admin-spare-parts-actions-cell {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  border-left: 0;
+  box-shadow: none;
+  z-index: 2;
+}
+.admin-workspace .main-column .admin-typography .operator-ui-table.admin-spare-parts-table th.admin-spare-parts-actions-cell { z-index: 3; }
+.admin-workspace .main-column .admin-typography .operator-ui-table.admin-spare-parts-table tr:hover td.admin-spare-parts-actions-cell { background: var(--surface-2); }
+
+/* Match the numbered column in Admin Work Orders. */
+.admin-workspace .main-column .admin-typography .operator-ui-table.admin-spare-parts-table :is(th, td).admin-spare-parts-no {
+  width: 52px;
+  min-width: 52px;
+  padding-left: 8px;
+  padding-right: 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
