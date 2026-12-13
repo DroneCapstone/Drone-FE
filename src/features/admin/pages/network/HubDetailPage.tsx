@@ -55,7 +55,7 @@ export function HubDetailPage() {
           <div className="admin-hub-info-column">
             <div className="admin-hub-info-row"><span className="admin-hub-info-label">Address</span><strong>{hub.address || '—'}</strong></div>
             <div className="admin-hub-info-row"><span className="admin-hub-info-label">Total capacity</span><strong>{Number.isSafeInteger(hub.capacity) && hub.capacity >= 0 ? `${hub.capacity} drone slots` : '—'}</strong></div>
-            <div className="admin-hub-info-row"><span className="admin-hub-info-label">Remaining slots</span><strong title="Based on assigned drones, not live parking occupancy.">{remaining === null ? '—' : `${remaining} drone slots`}{remaining !== null && <span className="ml-2 text-xs font-normal text-muted-foreground"></span>}{assigned !== null && Number.isSafeInteger(hub.capacity) && assigned > hub.capacity && <small className="block text-red-500">Over capacity by {assigned - hub.capacity}</small>}</strong></div>
+            <div className="admin-hub-info-row"><span className="admin-hub-info-label">Remaining slots</span><strong title="Based on assigned drones, not live parking occupancy.">{remaining === null ? '—' : `${remaining} drone slots`}{remaining !== null && <span className="ml-2 text-xs font-normal text-muted-foreground">(based on assignments)</span>}{assigned !== null && Number.isSafeInteger(hub.capacity) && assigned > hub.capacity && <small className="block text-red-500">Over capacity by {assigned - hub.capacity}</small>}</strong></div>
           </div>
           <div className="admin-hub-info-column">
             <div className="admin-hub-info-row"><span className="admin-hub-info-label">Coordinates</span><strong>{hub.latitude == null || hub.longitude == null ? '—' : `${hub.latitude.toFixed(4)}, ${hub.longitude.toFixed(4)}`}</strong></div>
@@ -64,7 +64,7 @@ export function HubDetailPage() {
           </div>
         </div>
       </section>
-      <AssetHistoryLinks kind="hub" id={String(hub.id)} />
+      <AssetHistoryLinks kind="hub" id={String(hub.id)}/>
       <AdminHubTechnicians key={hub.id} hub={hub} />
       <section className="admin-hub-section" aria-labelledby="hub-assets">
         <div className="admin-hub-assets-header"><h2 id="hub-assets" className="admin-hub-section-title"><Boxes size={17} aria-hidden="true" />Assigned assets</h2>
@@ -73,16 +73,16 @@ export function HubDetailPage() {
             <button type="button" role="tab" aria-selected={assetTab === 'batteries'} className={assetTab === 'batteries' ? 'is-active' : ''} onClick={() => setAssetTab('batteries')}>Batteries ({batteries.length})</button>
           </div>
         </div>
-        <div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table admin-pinned-actions"><TableHeader><TableRow><TableHead>Asset ID</TableHead><TableHead>Model</TableHead><TableHead>{assetTab === 'drones' ? 'Operational status' : 'Battery status'}</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
-          {assetTab === 'drones' ? drones.map((d) => <TableRow key={d.id}><TableCell><strong>{d.id}</strong></TableCell><TableCell>{d.model}</TableCell><TableCell>{d.status}</TableCell><TableCell><Link className="text-button" to={`/admin/network/drones/${encodeURIComponent(d.id)}`}>View</Link></TableCell></TableRow>) : batteries.map((b) => <TableRow key={b.id}><TableCell><strong>{b.id}</strong></TableCell><TableCell>{b.battery_model || '—'}</TableCell><TableCell>{b.status ?? '—'}</TableCell><TableCell><Link className="text-button" to={`/admin/network/batteries/${encodeURIComponent(b.id)}`}>View</Link></TableCell></TableRow>)}
-          {(assetTab === 'drones' ? drones.length === 0 : batteries.length === 0) && <TableRow><TableCell colSpan={4}>No assets assigned.</TableCell></TableRow>}
+        <div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table admin-hub-assigned-assets-table admin-pinned-actions"><TableHeader><TableRow><TableHead className="admin-hub-row-number">NO.</TableHead><TableHead>Asset ID</TableHead><TableHead>Model</TableHead><TableHead>{assetTab === 'drones' ? 'Operational status' : 'Battery status'}</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
+          {assetTab === 'drones' ? drones.map((d, index) => <TableRow key={d.id}><TableCell className="admin-hub-row-number">{index + 1}</TableCell><TableCell><strong>{d.id}</strong></TableCell><TableCell>{d.model}</TableCell><TableCell>{d.status}</TableCell><TableCell><Link className="text-button" to={`/admin/network/drones/${encodeURIComponent(d.id)}`}>View</Link></TableCell></TableRow>) : batteries.map((b, index) => <TableRow key={b.id}><TableCell className="admin-hub-row-number">{index + 1}</TableCell><TableCell><strong>{b.id}</strong></TableCell><TableCell>{b.battery_model || '—'}</TableCell><TableCell>{b.status ?? '—'}</TableCell><TableCell><Link className="text-button" to={`/admin/network/batteries/${encodeURIComponent(b.id)}`}>View</Link></TableCell></TableRow>)}
+          {(assetTab === 'drones' ? drones.length === 0 : batteries.length === 0) && <TableRow><TableCell colSpan={5}>No assets assigned.</TableCell></TableRow>}
         </TableBody></OperatorTable></div>
       </section>
       <section className="admin-hub-section" aria-labelledby="hub-spareparts">
         <h2 id="hub-spareparts" className="admin-hub-section-title"><Boxes size={17} aria-hidden="true" />Spare parts at this Hub</h2>
-        <div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table"><TableHeader><TableRow><TableHead>Part</TableHead><TableHead>Quantity</TableHead><TableHead>Minimum threshold</TableHead><TableHead>Stock alert</TableHead></TableRow></TableHeader><TableBody>
-          {spareStock.map((part) => <TableRow key={`${part.hub_id}:${part.part_category_id}`}><TableCell><strong>{part.part_name}</strong></TableCell><TableCell>{part.quantity}</TableCell><TableCell>{part.min_stock_threshold}</TableCell><TableCell>{part.is_low_stock ? 'Low stock' : 'Normal'}</TableCell></TableRow>)}
-          {!error && spareStock.length === 0 && <TableRow><TableCell colSpan={4}>No spare parts registered for this Hub.</TableCell></TableRow>}
+        <div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table admin-hub-spare-parts-table"><TableHeader><TableRow><TableHead className="admin-hub-row-number">NO.</TableHead><TableHead className="admin-hub-part-name">Part</TableHead><TableHead>Quantity</TableHead><TableHead>Minimum threshold</TableHead><TableHead>Stock alert</TableHead></TableRow></TableHeader><TableBody>
+          {spareStock.map((part, index) => <TableRow key={`${part.hub_id}:${part.part_category_id}`}><TableCell className="admin-hub-row-number">{index + 1}</TableCell><TableCell className="admin-hub-part-name"><strong>{part.part_name}</strong></TableCell><TableCell>{part.quantity}</TableCell><TableCell>{part.min_stock_threshold}</TableCell><TableCell>{part.is_low_stock ? 'Low stock' : 'Normal'}</TableCell></TableRow>)}
+          {!error && spareStock.length === 0 && <TableRow><TableCell colSpan={5}>No spare parts registered for this Hub.</TableCell></TableRow>}
         </TableBody></OperatorTable></div>
       </section>
     </div>}

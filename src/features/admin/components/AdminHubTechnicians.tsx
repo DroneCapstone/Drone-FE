@@ -10,9 +10,9 @@ export function AdminHubTechnicians({ hub }: { hub: HubDetailApi }) {
   return <section className="admin-hub-section" aria-labelledby="hub-technicians">
     <div className="admin-hub-assets-header"><h2 id="hub-technicians" className="admin-hub-section-title"><UsersRound size={17} />Assigned technicians{known ? ` (${technicians.length})` : ''}</h2></div>
     <AdminTablePagination totalItems={technicians.length} filterKey={String(hub.id)} showPagination={known}>{(start, end) => (
-<div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table admin-pinned-actions"><TableHeader><TableRow><TableHead>Technician</TableHead><TableHead>Email</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
-      {technicians.slice(start, end).map(person => <TableRow key={person.id}><TableCell><strong>{person.full_name}</strong></TableCell><TableCell>{person.email}</TableCell><TableCell><Link className="text-button" to={`/admin/users/${encodeURIComponent(person.id)}`}>View</Link></TableCell></TableRow>)}
-      {!technicians.length && <TableRow><TableCell colSpan={3} className="py-6 text-center">{known ? 'No technicians assigned.' : 'Technician assignments unavailable.'}</TableCell></TableRow>}
+<div className="admin-hub-assets-table-wrap"><OperatorTable className="admin-hub-assets-table admin-hub-technicians-table admin-pinned-actions"><TableHeader><TableRow><TableHead className="admin-hub-row-number">NO.</TableHead><TableHead>Technician</TableHead><TableHead>Email</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
+      {technicians.slice(start, end).map((person, index) => <TableRow key={person.id}><TableCell className="admin-hub-row-number">{start + index + 1}</TableCell><TableCell><strong>{person.full_name}</strong></TableCell><TableCell>{person.email}</TableCell><TableCell><Link className="text-button" to={`/admin/users/${encodeURIComponent(person.id)}`}>View</Link></TableCell></TableRow>)}
+      {!technicians.length && <TableRow><TableCell colSpan={4} className="py-6 text-center">{known ? 'No technicians assigned.' : 'Technician assignments unavailable.'}</TableCell></TableRow>}
     </TableBody></OperatorTable></div>
 )}</AdminTablePagination>
   </section>;
