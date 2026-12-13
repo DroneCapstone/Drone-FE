@@ -344,31 +344,31 @@ export function BatteryManagementPage() {
               />
             </div>
 
-          <DropdownSelect
+            <DropdownSelect
 
-            value={statusFilter}
+              value={statusFilter}
 
-            onChange={(value) => {
-              setStatusFilter(value as BatteryFilter);
-              setPage(1);
-            }}
+              onChange={(value) => {
+                setStatusFilter(value as BatteryFilter);
+                setPage(1);
+              }}
 
-            options={[
+              options={[
 
-              "All status",
+                "All status",
 
-              "Ready",
+                "Ready",
 
-              "Charging",
-              "In Use",
+                "Charging",
+                "In Use",
 
-            ]}
+              ]}
 
-            ariaLabel="Battery status"
+              ariaLabel="Battery status"
 
-            className="min-w-[190px]"
+              className="min-w-[190px]"
 
-          />
+            />
           </div>
 
 
@@ -405,193 +405,193 @@ export function BatteryManagementPage() {
 
             <div className="divide-y divide-[var(--tech-border)]">
 
-          {batteriesQuery.isPending &&
+              {batteriesQuery.isPending &&
 
-          hubBatteries.length === 0 ? (
+                hubBatteries.length === 0 ? (
 
-            <TechnicianLoadingState label="Loading batteries..." />
+                <TechnicianLoadingState label="Loading batteries..." />
 
-          ) : (
+              ) : (
 
-            pagedBatteries.map(
+                pagedBatteries.map(
 
-              (battery, index) => {
+                  (battery, index) => {
 
-                return (
+                    return (
 
-                  <div
+                      <div
 
-                    key={battery.id}
+                        key={battery.id}
 
-                    className="grid grid-cols-[52px_145px_170px_130px_120px_110px_175px_minmax(110px,1fr)] items-center gap-4 px-5 py-4 transition-colors hover:bg-[var(--tech-surface-2)]/50"
-
-                  >
-
-                    <span className="text-[13px] tabular-nums text-[var(--tech-muted)]">
-                      {firstIndex + index + 1}
-                    </span>
-
-                    <span className="text-[14px] font-semibold text-[var(--tech-text)]">
-
-                      {battery.id}
-
-                    </span>
-
-
-
-                    <span className="truncate text-[13px] font-medium text-[var(--tech-text-secondary)]">
-
-                      {battery.model ?? "—"}
-
-                    </span>
-
-
-
-                    <span className="text-[13px] text-[var(--tech-text-secondary)]">
-
-                      {battery.capacityWh
-
-                        ? `${battery.capacityWh} Wh`
-
-                        : "—"}
-
-                    </span>
-
-
-
-                    <div className="flex items-center gap-2">
-
-                      {battery.status === "Charging" ? (
-                        <BatteryCharging size={16} className="text-[var(--tech-muted)]" />
-                      ) : (
-                        <BatteryFull size={16} className={battery.status === "In Use" ? "text-[var(--tech-muted)]" : "text-orange-500"} />
-                      )}
-
-
-
-                      <span className="text-[14px] font-medium text-[var(--tech-text-secondary)]">
-
-                        {battery.chargeLevelPct}%
-
-                      </span>
-
-                    </div>
-
-
-
-                    <span
-                      className={
-                        battery.status === "Ready"
-                          ? "text-[13px] font-medium text-orange-500"
-                          : "text-[13px] text-[var(--tech-text-secondary)]"
-                      }
-                    >
-                      {battery.status}
-
-                    </span>
-
-                    <span
-                      className={`text-[12px] ${battery.status === "Charging" ? "font-semibold tabular-nums text-orange-500" : "text-[var(--tech-muted)]"}`}
-                      title={battery.status === "Charging" ? "Estimated time remaining" : undefined}
-                    >
-                      {formatCountdown(battery, now)}
-                    </span>
-
-
-
-
-
-                    <div className="flex justify-end">
-
-                      <button
-
-                        type="button"
-
-                        onClick={() =>
-
-                          navigate(
-
-                            `/technician/fleet/batteries/${encodeURIComponent(
-
-                              battery.backendId ??
-
-                                battery.id,
-
-                            )}`,
-
-                          )
-
-                        }
-
-                        className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--tech-border)] px-3 text-[12px] font-medium text-[var(--tech-text-secondary)] transition-colors hover:border-orange-500/50 hover:text-orange-500"
+                        className="grid grid-cols-[52px_145px_170px_130px_120px_110px_175px_minmax(110px,1fr)] items-center gap-4 px-5 py-4 transition-colors hover:bg-[var(--tech-surface-2)]/50"
 
                       >
 
-                        View details
+                        <span className="text-[13px] tabular-nums text-[var(--tech-muted)]">
+                          {firstIndex + index + 1}
+                        </span>
 
-                        <ChevronRight size={14} />
+                        <span className="text-[14px] font-semibold text-[var(--tech-text)]">
 
-                      </button>
+                          {battery.id}
 
-                    </div>
+                        </span>
+
+
+
+                        <span className="truncate text-[13px] font-medium text-[var(--tech-text-secondary)]">
+
+                          {battery.model ?? "—"}
+
+                        </span>
+
+
+
+                        <span className="text-[13px] text-[var(--tech-text-secondary)]">
+
+                          {battery.capacityWh
+
+                            ? `${battery.capacityWh} Wh`
+
+                            : "—"}
+
+                        </span>
+
+
+
+                        <div className="flex items-center gap-2">
+
+                          {battery.status === "Charging" ? (
+                            <BatteryCharging size={16} className="text-[var(--tech-muted)]" />
+                          ) : (
+                            <BatteryFull size={16} className={battery.status === "In Use" ? "text-[var(--tech-muted)]" : "text-orange-500"} />
+                          )}
+
+
+
+                          <span className="text-[14px] font-medium text-[var(--tech-text-secondary)]">
+
+                            {battery.chargeLevelPct}%
+
+                          </span>
+
+                        </div>
+
+
+
+                        <span
+                          className={
+                            battery.status === "Ready"
+                              ? "text-[13px] font-medium text-orange-500"
+                              : "text-[13px] text-[var(--tech-text-secondary)]"
+                          }
+                        >
+                          {battery.status}
+
+                        </span>
+
+                        <span
+                          className={`text-[12px] ${battery.status === "Charging" ? "font-semibold tabular-nums text-orange-500" : "text-[var(--tech-muted)]"}`}
+                          title={battery.status === "Charging" ? "Estimated time remaining" : undefined}
+                        >
+                          {formatCountdown(battery, now)}
+                        </span>
+
+
+
+
+
+                        <div className="flex justify-end">
+
+                          <button
+
+                            type="button"
+
+                            onClick={() =>
+
+                              navigate(
+
+                                `/technician/fleet/batteries/${encodeURIComponent(
+
+                                  battery.backendId ??
+
+                                  battery.id,
+
+                                )}`,
+
+                              )
+
+                            }
+
+                            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--tech-border)] px-3 text-[12px] font-medium text-[var(--tech-text-secondary)] transition-colors hover:border-orange-500/50 hover:text-orange-500"
+
+                          >
+
+                            View details
+
+                            <ChevronRight size={14} />
+
+                          </button>
+
+                        </div>
+
+                      </div>
+
+                    );
+
+                  },
+
+                )
+
+              )}
+
+
+
+              {!batteriesQuery.isPending &&
+
+                hubBatteries.length === 0 && !batteriesQuery.isError && (
+
+                  <div className="px-5 py-14 text-center">
+
+                    <p className="text-[14px] font-medium text-[var(--tech-text-secondary)]">
+
+                      No batteries are assigned to this technician hub.
+
+                    </p>
+
+                    <p className="mx-auto mt-2 max-w-[680px] text-[12px] leading-5 text-[var(--tech-muted)]">
+
+                      No batteries available.
+
+                      Check the authenticated Technician&apos;s hub assignment and make sure
+
+                      each battery&apos;s current_hub_id points to that same hub.
+
+                    </p>
 
                   </div>
 
-                );
-
-              },
-
-            )
-
-          )}
+                )}
 
 
 
-          {!batteriesQuery.isPending &&
+              {!batteriesQuery.isPending &&
 
-            hubBatteries.length === 0 && !batteriesQuery.isError && (
+                hubBatteries.length > 0 &&
 
-              <div className="px-5 py-14 text-center">
+                visibleBatteries.length === 0 && (
 
-                <p className="text-[14px] font-medium text-[var(--tech-text-secondary)]">
+                  <div className="px-5 py-14 text-center">
 
-                  No batteries are assigned to this technician hub.
+                    <p className="text-[14px] text-[var(--tech-muted)]">
 
-                </p>
+                      No batteries match your search or status filter.
 
-                <p className="mx-auto mt-2 max-w-[680px] text-[12px] leading-5 text-[var(--tech-muted)]">
+                    </p>
 
-                  No batteries available.
+                  </div>
 
-                  Check the authenticated Technician&apos;s hub assignment and make sure
-
-                  each battery&apos;s current_hub_id points to that same hub.
-
-                </p>
-
-              </div>
-
-            )}
-
-
-
-          {!batteriesQuery.isPending &&
-
-            hubBatteries.length > 0 &&
-
-            visibleBatteries.length === 0 && (
-
-              <div className="px-5 py-14 text-center">
-
-                <p className="text-[14px] text-[var(--tech-muted)]">
-
-                  No batteries match your search or status filter.
-
-                </p>
-
-              </div>
-
-            )}
+                )}
 
             </div>
 
@@ -624,11 +624,10 @@ export function BatteryManagementPage() {
                       aria-label={`Page ${item}`}
                       aria-current={currentPage === item ? "page" : undefined}
                       onClick={() => setPage(item)}
-                      className={`h-8 min-w-8 rounded-md border px-2 text-[12px] font-semibold tabular-nums transition-colors ${
-                        currentPage === item
+                      className={`h-8 min-w-8 rounded-md border px-2 text-[12px] font-semibold tabular-nums transition-colors ${currentPage === item
                           ? "border-orange-500 bg-orange-500 text-black"
                           : "border-[var(--tech-border)] text-[var(--tech-text-secondary)] hover:border-orange-500/50 hover:text-orange-500"
-                      }`}
+                        }`}
                     >
                       {item}
                     </button>
@@ -732,11 +731,9 @@ function Header({
 
     <span
 
-      className={`text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--tech-muted)] ${
+      className={`text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--tech-muted)] ${alignRight ? "text-right" : ""
 
-        alignRight ? "text-right" : ""
-
-      }`}
+        }`}
 
     >
 

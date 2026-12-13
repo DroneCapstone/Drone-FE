@@ -97,10 +97,10 @@ export function BatteriesPage() {
           {visible.slice(start, end).map((b, index) => {
             const charge = validBatteryChargeLevel(b.charge_level_pct);
             return <TableRow key={b.id}><TableCell>{start + index + 1}</TableCell><TableCell><strong>{b.id}</strong><small>{b.battery_model ?? 'Model unavailable'}</small></TableCell><TableCell>{hubName(b.current_hub_id)}</TableCell>
-            <TableCell>{charge == null ? '—' : <div className="battery-cell"><span aria-hidden="true"><i style={{ width: `${charge}%` }} /></span>{charge}%</div>}</TableCell>
-            <TableCell><StatusBadge tone={readyStatuses.includes(statusKey(operationalOf(b))) ? 'success' : operationalOf(b) === '—' ? 'neutral' : 'warning'}>{operationalOf(b)}</StatusBadge></TableCell>
-            <TableCell><StatusBadge tone={lifecycleOf(b).toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{lifecycleOf(b)}</StatusBadge></TableCell>
-            <TableCell><Link className="text-button" to={`/admin/network/batteries/${encodeURIComponent(b.id)}`}>View details</Link></TableCell></TableRow>;
+              <TableCell>{charge == null ? '—' : <div className="battery-cell"><span aria-hidden="true"><i style={{ width: `${charge}%` }} /></span>{charge}%</div>}</TableCell>
+              <TableCell><StatusBadge tone={readyStatuses.includes(statusKey(operationalOf(b))) ? 'success' : operationalOf(b) === '—' ? 'neutral' : 'warning'}>{operationalOf(b)}</StatusBadge></TableCell>
+              <TableCell><StatusBadge tone={lifecycleOf(b).toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{lifecycleOf(b)}</StatusBadge></TableCell>
+              <TableCell><Link className="text-button" to={`/admin/network/batteries/${encodeURIComponent(b.id)}`}>View</Link></TableCell></TableRow>;
           })}
           {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={7}>No batteries found.</TableCell></TableRow>}
         </TableBody></OperatorTable></div>
