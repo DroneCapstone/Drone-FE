@@ -235,7 +235,7 @@ export function WorkOrdersPage() {
       });
       setEditOrder(null);
       setWriteMessage(`${editOrder.id} updated successfully.`);
-    } catch  {
+    } catch {
       setApiError("Unable to update Work Order.");
     } finally {
       writeLock.current = false;
@@ -257,7 +257,7 @@ export function WorkOrdersPage() {
       await deleteWorkOrderMutation.mutateAsync(workOrderId);
       setDeleteOrder(null);
       setWriteMessage(`${workOrderId} deleted successfully.`);
-    } catch  {
+    } catch {
       setDeleteError("Unable to delete Work Order.");
     } finally {
       writeLock.current = false;
@@ -326,7 +326,7 @@ export function WorkOrdersPage() {
   );
   const modelFromDetail =
     droneDetailQuery.data?.id.trim().toUpperCase() === selectedDroneId.toUpperCase() &&
-    droneDetailQuery.data.model !== "—"
+      droneDetailQuery.data.model !== "—"
       ? droneDetailQuery.data.model.trim()
       : "";
   const droneModel = modelFromWorkOrders || modelFromFleet || modelFromDetail;
@@ -349,9 +349,9 @@ export function WorkOrdersPage() {
     if (!createModalOpen || batteriesQuery.isPending || modelLoading) return;
     setForm((current) =>
       current.batteryId &&
-      !compatibleReadyBatteries.some(
-        (battery) => (battery.backendId ?? battery.id) === current.batteryId,
-      )
+        !compatibleReadyBatteries.some(
+          (battery) => (battery.backendId ?? battery.id) === current.batteryId,
+        )
         ? { ...current, batteryId: "" }
         : current,
     );
@@ -439,9 +439,9 @@ export function WorkOrdersPage() {
                 );
             const matchesStatus =
               statusFilter ===
-                "all" ||
+              "all" ||
               order.status ===
-                statusFilter;
+              statusFilter;
             return matchesSearch && matchesStatus;
           },
         ),
@@ -477,7 +477,7 @@ export function WorkOrdersPage() {
         (Date.parse(a.resolvedAt || a.createdAt) || 0),
       ));
       historyLoadedRef.current = true;
-    } catch  {
+    } catch {
       // Leave historyLoadedRef false so Retry can request the list again.
       setHistoryWarning(
         "Could not load completed work orders. Please retry.",
@@ -532,7 +532,7 @@ export function WorkOrdersPage() {
       }
       setCreateModalOpen(false);
       setForm(initialForm);
-    } catch  {
+    } catch {
       setApiError(
         "Unable to create work order.",
       );
@@ -589,8 +589,8 @@ export function WorkOrdersPage() {
               setStatusFilter(
                 event.target
                   .value as
-                  | "all"
-                  | ActiveWorkOrderStatus,
+                | "all"
+                | ActiveWorkOrderStatus,
               )
             }
             className="tech-control h-10 min-w-[180px] px-3 !text-[14px]"
@@ -672,20 +672,20 @@ export function WorkOrdersPage() {
                             onClick={() => editPendingOrder(order)}
                             disabled={updateWorkOrderMutation.isPending || deleteWorkOrderMutation.isPending}
                             className="text-[var(--tech-subtle)] hover:text-orange-500 disabled:opacity-40">
-                            <Pencil size={16}/>
+                            <Pencil size={16} />
                           </button>
                           <button type="button" aria-label={`Delete ${order.id}`} title="Delete pending work order"
                             onClick={() => openDeleteConfirmation(order)}
                             disabled={deleteWorkOrderMutation.isPending || updateWorkOrderMutation.isPending}
                             className="text-[var(--tech-subtle)] hover:text-orange-500 disabled:opacity-40">
-                            <Trash2 size={16}/>
+                            <Trash2 size={16} />
                           </button>
                         </>
                       )}
                       <button type="button" aria-label={`Open ${order.id}`} title="View work order"
                         onClick={() => navigate(`/technician/maintenance/work-orders/${order.id}`)}
                         className="text-[var(--tech-subtle)] transition-colors hover:text-orange-500">
-                        <ArrowUpRight size={16}/>
+                        <ArrowUpRight size={16} />
                       </button>
                     </div>
                   </div>
@@ -763,11 +763,11 @@ export function WorkOrdersPage() {
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-[19px] font-semibold text-[var(--tech-text)]">Edit {editOrder.id}</h2>
               <button type="button" title="Close" aria-label="Close edit dialog"
-                onClick={() => setEditOrder(null)} className="text-[var(--tech-muted)] hover:text-orange-500"><X size={18}/></button>
+                onClick={() => setEditOrder(null)} className="text-[var(--tech-muted)] hover:text-orange-500"><X size={18} /></button>
             </div>
             <label className="mt-5 block text-[13px] text-[var(--tech-text-secondary)]">
               <textarea value={editIssue} onChange={(event) => setEditIssue(event.target.value)} rows={4}
-                className="tech-control mt-2 w-full resize-y p-3 text-[14px]"/>
+                className="tech-control mt-2 w-full resize-y p-3 text-[14px]" />
             </label>
             {apiError && <p role="alert" className="mt-3 text-[12px] text-red-500">{apiError}</p>}
             <div className="mt-5 flex justify-end gap-3">
@@ -1044,7 +1044,7 @@ function WorkOrderStatusText({
     status === "Completed"
       ? "text-emerald-500"
       : status ===
-          "In Progress"
+        "In Progress"
         ? "text-blue-500"
         : "text-orange-500";
   return (

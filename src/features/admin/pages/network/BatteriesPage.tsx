@@ -26,6 +26,7 @@ export function BatteriesPage() {
   const [query, setQuery] = useState('');
   const [operational, setOperational] = useState('all');
   const [lifecycle, setLifecycle] = useState('all');
+  const [hub, setHub] = useState('all');
   async function refresh() {
     setLoading(true);
     try {
@@ -44,7 +45,8 @@ export function BatteriesPage() {
     `${b.id} ${b.battery_model ?? ''} ${hubName(b.current_hub_id)}`.toLowerCase().includes(query.toLowerCase())
     && (operational === 'all' || operationalOf(b) === operational)
     && (lifecycle === 'all' || lifecycleOf(b) === lifecycle)
-  ), [batteries, hubs, query, operational, lifecycle]);
+    && (hub === 'all' || (hub === 'no-current-hub' ? b.current_hub_id == null : String(b.current_hub_id ?? '') === hub))
+  ), [batteries, hubs, query, operational, lifecycle, hub]);
   const operationalValues = [...new Set(batteries.map(operationalOf))].sort();
   const lifecycleValues = [...new Set(batteries.map(lifecycleOf))].sort();
   const isReplaced = (b: BatteryApi) => statusKey(lifecycleOf(b)) === 'REPLACED';
@@ -64,10 +66,11 @@ export function BatteriesPage() {
     </div>
     <OperatorPanel className="flush-panel">
       <AdminToolbar searchValue={query} onSearchChange={setQuery} placeholder="Search battery ID, model or Hub…" filters={<>
+        <AdminSelect aria-label="Filter batteries by hub" value={hub} onChange={(event) => setHub(event.target.value)}><option value="all">All hubs</option>{hubs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="no-current-hub">No current hub</option></AdminSelect>
         <AdminSelect value={operational} onChange={(event) => setOperational(event.target.value)}><option value="all">All operational statuses</option>{operationalValues.map((v) => <option key={v}>{v}</option>)}</AdminSelect>
         <AdminSelect value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}><option value="all">All lifecycle statuses</option>{lifecycleValues.map((v) => <option key={v}>{v}</option>)}</AdminSelect>
       </>} meta={`${visible.length} of ${batteries.length} batteries`} />
-      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, operational, lifecycle])} showPagination={!loading && !error}>{(start, end) => (
+      <AdminTablePagination totalItems={visible.length} filterKey={JSON.stringify([query, operational, lifecycle, hub])} showPagination={!loading && !error}>{(start, end) => (
         <div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>No.</TableHead><TableHead>Battery</TableHead><TableHead>Hub</TableHead><TableHead>Charge level (%)</TableHead><TableHead>Operational status</TableHead><TableHead>Lifecycle status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
           {visible.slice(start, end).map((b, index) => {
             const charge = validBatteryChargeLevel(b.charge_level_pct);

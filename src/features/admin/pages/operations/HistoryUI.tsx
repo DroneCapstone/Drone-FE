@@ -81,14 +81,15 @@ export function ScopeFilters({ filters }: {
     filters: Filters;
 }) { const { p, set, clear } = filters; const values = ['drone', 'hub', 'battery', 'mission'].filter(k => p.get(k)); return values.length ? <div className="ah-scope">{values.map(k => <span key={k} className="ah-filter-chip">{k[0].toUpperCase() + k.slice(1)}: {p.get(k)}<button aria-label={`Remove ${k} filter`} onClick={() => set(k, '')}><X size={13}/></button></span>)}<button className="text-button" onClick={clear}>Clear filters</button></div> : null; }
 export function useTableFilters() { const [search, setSearch] = useState(''), [status, setStatus] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''); return { search, setSearch, status, setStatus, from, to, setDates: (a: string, b: string) => { setFrom(a); setTo(b); }, match: (values: string[], at?: string, state?: string) => { const d = at && Number.isFinite(Date.parse(at)) ? calendarDateKey(new Date(at)) : ''; return values.join(' ').toLowerCase().includes(search.trim().toLowerCase()) && (!status || state === status) && (!from || Boolean(d && d >= from)) && (!to || Boolean(d && d <= to)); } }; }
-export function HistoryToolbar({ f, statuses = [], statusLabel = 'Status', count, placeholder = 'Search records…', extra }: {
+export function HistoryToolbar({ f, statuses = [], statusLabel = 'Status', count, placeholder = 'Search records…', extra, dateLabel = 'Date range' }: {
     f: ReturnType<typeof useTableFilters>;
     statuses?: string[];
     statusLabel?: string;
     count: number;
     placeholder?: string;
     extra?: ReactNode;
-}) { return <AdminToolbar searchValue={f.search} onSearchChange={f.setSearch} placeholder={placeholder} meta={`${count} records`} filters={<>{statuses.length > 0 && <AdminSelect aria-label={statusLabel} value={f.status} onChange={e => f.setStatus(e.target.value)}><option value="">{`All ${statusLabel.toLowerCase().replace(/status$/, 'statuses')}`}</option>{statuses.map(s => <option key={s} value={s}>{s}</option>)}</AdminSelect>}{extra}<AdminDateRangePicker from={f.from} to={f.to} onChange={f.setDates} label="Date range"/>{(f.from || f.to) && <button className="text-button" onClick={() => f.setDates('', '')}>Clear dates</button>}</>}/>; }
+    dateLabel?: string;
+}) { return <AdminToolbar searchValue={f.search} onSearchChange={f.setSearch} placeholder={placeholder} meta={`${count} records`} filters={<>{statuses.length > 0 && <AdminSelect aria-label={statusLabel} value={f.status} onChange={e => f.setStatus(e.target.value)}><option value="">{`All ${statusLabel.toLowerCase().replace(/status$/, 'statuses')}`}</option>{statuses.map(s => <option key={s} value={s}>{s}</option>)}</AdminSelect>}{extra}<AdminDateRangePicker from={f.from} to={f.to} onChange={f.setDates} label={dateLabel} placeholder={dateLabel === 'Date range' ? undefined : `Select ${dateLabel.toLowerCase()}`}/>{(f.from || f.to) && <button className="text-button" onClick={() => f.setDates('', '')}>Clear dates</button>}</>}/>; }
 export function HistoryTable<T>({ headers, items, render, toolbar, empty = 'No records found.', className = '', filterKey = '' }: {
     headers: string[];
     items: T[];

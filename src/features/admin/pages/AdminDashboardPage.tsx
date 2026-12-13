@@ -166,10 +166,14 @@ export function AdminDashboardPage() {
         </div>
 
         <div className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <ChartPanel title="Fleet distribution" subtitle={`Average utilization: ${data.fleet.avg_utilization_pct}%`}>
+          <ChartPanel title="Fleet distribution"
+            /* subtitle={`Average utilization: ${data.fleet.avg_utilization_pct}%`} */
+          >
             <DonutChart items={data.fleet.by_status} centerValue={data.fleet.total_drones} centerLabel="Drones" />
           </ChartPanel>
-          <ChartPanel title="Battery distribution" subtitle={`Average charge: ${data.batteries.avg_charge_pct}%`}>
+          <ChartPanel title="Battery distribution"
+            /* subtitle={`Average charge: ${data.batteries.avg_charge_pct}%`} */
+          >
             <DonutChart items={data.batteries.by_status} centerValue={data.batteries.total} centerLabel="Batteries" />
           </ChartPanel>
           <ChartPanel title="Users by role" subtitle={`${data.users.active} active · ${data.users.inactive} inactive`}>

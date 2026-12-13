@@ -290,6 +290,7 @@ export function HubDroneMap({
                   <span>{selectedHub.address}</span>
                 </div>
 
+                {/*
                 <div className="admin-hub-network-map__stats">
                   <div>
                     <span>Assigned drones</span>
@@ -300,6 +301,7 @@ export function HubDroneMap({
                     <strong>{selectedHub.capacity} <small>slots</small></strong>
                   </div>
                 </div>
+                */}
 
                 <div className="admin-hub-network-map__list-header">
                   <strong>Assigned drones</strong>

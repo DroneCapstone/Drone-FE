@@ -3,11 +3,14 @@ import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell }
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Boxes, MapPin } from 'lucide-react';
+import { ArrowLeft, Boxes, MapPin, Pencil } from 'lucide-react';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { AdminPageShell } from '../../components/AdminPageShell';
 import { adminOperationsApi, apiError, type HubDetailApi, type StockApi } from '../../api/adminOperationsApi';
 import './HubDetailPage.css';
+import { ActionButton } from '../../../../components/ui/ActionButton';
+import { AdminEditHubDialog } from '../../components/AdminEditHubDialog';
+import { assignedDroneCount, remainingHubSlots } from '../../utils/hubCapacity';
 import { AdminHubTechnicians } from '../../components/AdminHubTechnicians';
 
 export function HubDetailPage() {
@@ -16,6 +19,9 @@ export function HubDetailPage() {
   const [spareStock, setSpareStock] = useState<StockApi[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [notice, setNotice] = useState('');
   const [assetTab, setAssetTab] = useState<'drones' | 'batteries'>('drones');
   useEffect(() => {
     if (!hubId) return;
@@ -29,31 +35,36 @@ export function HubDetailPage() {
         else setError(`Hub loaded, but spare parts could not load: ${apiError(stock.reason)}`);
       }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [hubId]);
+  }, [hubId, reload]);
   const drones = hub?.assigned_drones ?? [];
   const batteries = hub?.assigned_batteries ?? [];
+  const assigned = hub ? assignedDroneCount(hub) : null;
+  const remaining = hub ? remainingHubSlots(hub.capacity, assigned) : null;
   const date = hub?.updated_at ? new Date(hub.updated_at) : null;
   const dateLabel = date && !Number.isNaN(date.getTime()) ? date.toLocaleString('en-GB') : '—';
 
   return <AdminPageShell title={hub?.name ?? `Hub ${hubId ?? ''}`} description="" actions={hub ? <StatusBadge tone={hub.status?.toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{hub.status ?? '—'}</StatusBadge> : undefined}>
     <Link className="mb-4 inline-flex items-center gap-2 text-sm text-orange-600" to="/admin/network/hubs"><ArrowLeft size={15} />Back to Hubs</Link>
+    {notice && <p role="status" className="mb-4 text-sm text-green-600">{notice}</p>}
     {loading && <OperatorLoadingState label="Loading hub details…" compact />}
     {error && <p role="alert" className="mb-4 text-sm text-red-500">{error}</p>}
     {!loading && hub && <div className="admin-hub-detail">
       <section className="admin-hub-section" aria-labelledby="hub-information">
-        <h2 id="hub-information" className="admin-hub-section-title"><MapPin size={17} aria-hidden="true" />Hub information</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="hub-information" className="admin-hub-section-title"><MapPin size={17} aria-hidden="true" />Hub information</h2><ActionButton variant="secondary" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden="true" />Edit hub</ActionButton></div>
         <div className="admin-hub-info-grid">
           <div className="admin-hub-info-column">
             <div className="admin-hub-info-row"><span className="admin-hub-info-label">Address</span><strong>{hub.address || '—'}</strong></div>
-            <div className="admin-hub-info-row"><span className="admin-hub-info-label">Capacity</span><strong>{hub.capacity} drone slots</strong></div>
+            <div className="admin-hub-info-row"><span className="admin-hub-info-label">Total capacity</span><strong>{Number.isSafeInteger(hub.capacity) && hub.capacity >= 0 ? `${hub.capacity} drone slots` : '—'}</strong></div>
+            <div className="admin-hub-info-row"><span className="admin-hub-info-label">Remaining slots</span><strong title="Based on assigned drones, not live parking occupancy.">{remaining === null ? '—' : `${remaining} drone slots`}{remaining !== null && <span className="ml-2 text-xs font-normal text-muted-foreground"></span>}{assigned !== null && Number.isSafeInteger(hub.capacity) && assigned > hub.capacity && <small className="block text-red-500">Over capacity by {assigned - hub.capacity}</small>}</strong></div>
           </div>
           <div className="admin-hub-info-column">
             <div className="admin-hub-info-row"><span className="admin-hub-info-label">Coordinates</span><strong>{hub.latitude == null || hub.longitude == null ? '—' : `${hub.latitude.toFixed(4)}, ${hub.longitude.toFixed(4)}`}</strong></div>
+            <div className="admin-hub-info-row"><span className="admin-hub-info-label">Assigned drones</span><strong>{assigned ?? '—'}</strong></div>
             <div className="admin-hub-info-row"><span className="admin-hub-info-label">Last updated</span><strong>{dateLabel}</strong></div>
           </div>
         </div>
       </section>
-      <AssetHistoryLinks kind="hub" id={String(hub.id)}/>
+      <AssetHistoryLinks kind="hub" id={String(hub.id)} />
       <AdminHubTechnicians key={hub.id} hub={hub} />
       <section className="admin-hub-section" aria-labelledby="hub-assets">
         <div className="admin-hub-assets-header"><h2 id="hub-assets" className="admin-hub-section-title"><Boxes size={17} aria-hidden="true" />Assigned assets</h2>
@@ -75,5 +86,6 @@ export function HubDetailPage() {
         </TableBody></OperatorTable></div>
       </section>
     </div>}
+    {editing && hub && <AdminEditHubDialog key={hub.id} hubId={String(hub.id)} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setNotice('Hub updated successfully.'); setReload(value => value + 1); }} />}
   </AdminPageShell>;
 }
