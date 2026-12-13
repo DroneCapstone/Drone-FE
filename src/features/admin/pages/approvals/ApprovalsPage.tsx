@@ -125,6 +125,8 @@ export function ApprovalsPage() {
   const [raw, setRaw] = useState<ReplacementRequestApi[]>([]);
   const [requestDetail, setRequestDetail] = useState<ReplacementRequestApi | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailFailure, setDetailFailure] = useState<{ id: string; message: string } | null>(null);
+  const [inventoryReady, setInventoryReady] = useState({ parts: false, batteries: false });
   const [categoryRows, setCategoryRows] = useState<PartCategoryApi[]>([]);
   const [stockRows, setStockRows] = useState<StockApi[]>([]);
   const [hubs, setHubs] = useState<HubApi[]>([]);
@@ -144,6 +146,7 @@ export function ApprovalsPage() {
 
   async function refresh() {
     setLoading(true);
+    setInventoryReady({ parts: false, batteries: false });
     // The replacement list is independent of inventory/model lookups. A failed lookup must
     // not make all requests disappear; supply stays unavailable when required stock is unknown.
     const [rr, cc, ss, hh, bb, uu] = await Promise.allSettled([
@@ -168,6 +171,7 @@ export function ApprovalsPage() {
       bb.status === 'rejected' ? `Batteries: ${apiError(bb.reason)}` : null,
       uu.status === 'rejected' ? `User lookup: ${apiError(uu.reason)}` : null,
     ].filter(Boolean);
+    setInventoryReady({ parts: cc.status === 'fulfilled' && ss.status === 'fulfilled', batteries: bb.status === 'fulfilled' });
     setError(failures.join(' · ')); setLoading(false);
   }
   useEffect(() => { void refresh(); }, []);
@@ -175,12 +179,13 @@ export function ApprovalsPage() {
   const requestId = params.get('request');
   useEffect(() => {
     setRequestDetail(null);
-    if (!requestId) return;
+    setDetailFailure(null);
+    if (!requestId) { setDetailLoading(false); return; }
     let current = true;
     setDetailLoading(true);
     void adminOperationsApi.replacementRequest(Number(requestId))
-      .then(detail => { if (current) { setRequestDetail(detail); setError(''); } })
-      .catch(cause => { if (current) setError(`Supply request detail: ${apiError(cause)}`); })
+      .then(detail => { if (current) { setRequestDetail(detail); } })
+      .catch(cause => { if (current) setDetailFailure({ id: requestId, message: `Supply request detail: ${apiError(cause)}` }); })
       .finally(() => { if (current) setDetailLoading(false); });
     return () => { current = false; };
   }, [requestId]);
@@ -208,10 +213,18 @@ export function ApprovalsPage() {
   const chosenId = selectedItemId || suggestedId;
   const chosenPart = matchedParts.find(part => part.id === chosenId);
   // Only AWAITING_SUPPLY may be changed. Backend validates inventory and atomic deductions.
-  const actionable = !detailLoading && rawRequest?.status.toUpperCase() === 'AWAITING_SUPPLY';
-  const canSupply = Boolean(actionable) && (request?.type === 'BATTERY'
+  const detailError = detailFailure?.id === requestId ? detailFailure.message : '';
+  const detailReady = Boolean(requestId && requestDetail && String(requestDetail.request_id) === requestId && !detailLoading && !detailError);
+  const checkingSupply = !detailError && (!detailReady || loading);
+  const inventoryAvailable = request?.type === 'PART' ? inventoryReady.parts : inventoryReady.batteries;
+  const supplyCheckFailed = Boolean(detailError || (!checkingSupply && !inventoryAvailable));
+  const actionable = detailReady && rawRequest?.status.toUpperCase() === 'AWAITING_SUPPLY';
+  const eligibleParts = matchedParts.filter(part => part.active && part.quantity >= (request?.quantity ?? 0));
+  const hasEligibleItem = request?.type === 'BATTERY' ? matchedBatteries.length > 0 : eligibleParts.length > 0;
+  const canSupply = Boolean(actionable && !checkingSupply && !supplyCheckFailed) && (request?.type === 'BATTERY'
     ? matchedBatteries.some(battery => battery.id === chosenId)
     : Boolean(chosenPart?.active && chosenPart.quantity >= (request?.quantity ?? 0)));
+  const showStockWarning = Boolean(actionable && !checkingSupply && !supplyCheckFailed && !hasEligibleItem);
   const item = (entry: ReplacementRequest) => entry.type === 'PART'
     ? categoryRows.find(p => `PART-${p.id}` === entry.partId)?.name ?? raw.find(r => String(r.request_id) === entry.id)?.part_name ?? entry.partId ?? 'Spare part'
     : 'Battery';
@@ -237,10 +250,12 @@ export function ApprovalsPage() {
   const count = (state: AdminEffectiveStatus) => requests.filter(entry => effectiveStatus(entry) === state).length;
   function openRequest(entry: ReplacementRequest) {
     const next = new URLSearchParams(params); next.set('request', entry.id); setParams(next);
+    setDetailFailure(null);
     setRequestDetail(null); setSelectedItemId(''); setRejectMode(false); setRejectionReason(''); setError(''); setNotice('');
   }
   function closeRequest() {
     const next = new URLSearchParams(params); next.delete('request'); setParams(next);
+    setDetailFailure(null);
     setRequestDetail(null); setSelectedItemId(''); setRejectMode(false); setRejectionReason(''); setError('');
   }
   async function confirmSupply() {
@@ -292,7 +307,6 @@ export function ApprovalsPage() {
     </div>
 
     {loading && <OperatorLoadingState label="Loading supply requests…" />}
-    {detailLoading && <OperatorLoadingState label="Loading supply request details…" compact />}
     {error && !request && <div role="alert" className="mb-3 text-sm text-red-500">{error}</div>}
     {notice && <div role="status" className="mb-3 rounded-md border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-sm text-emerald-700">{notice}</div>}
 
@@ -382,7 +396,7 @@ export function ApprovalsPage() {
 
             <DialogTitle asChild><div className="text-lg font-semibold leading-snug" style={{ fontFamily: adminDialogFont, fontSize: 16, fontWeight: 600 }}>
 
-              {request ? `Supply Request #${request.id}` : 'Supply request not found'}
+              {request ? `Supply Request #${request.id}` : requestId ? `Supply Request #${requestId}` : 'Supply request details'}
 
             </div></DialogTitle>
 
@@ -460,11 +474,14 @@ export function ApprovalsPage() {
 
                 <ReadOnlyFact label="Request ID" value={request.id} />
 
-                <ReadOnlyFact label="Requested by" value={technicianName(request.technician)} />
-
-                {request.type === 'PART' ? <ReadOnlyFact label="Drone ID" value={request.droneId ?? 'Not recorded'} /> : request.batteryId && <ReadOnlyFact label="Battery ID" value={request.batteryId} />}
+                {/* <ReadOnlyFact label="Requested by" value={technicianName(request.technician)} /> */}
 
                 <ReadOnlyFact label="Requesting Hub" value={hubName(request.hubId)} />
+
+                {/* Hub-level spare-part replenishment does not need a Drone ID in the UI.
+                {request.type === 'PART' && <ReadOnlyFact label="Drone ID" value={request.droneId ?? 'Not recorded'} />} */}
+
+                {request.type !== 'PART' && request.batteryId && <ReadOnlyFact label="Battery ID" value={request.batteryId} />}
 
                 <ReadOnlyFact label="Requested item" value={request.type === 'PART' ? `${item(request)} · ${request.partId ?? '—'}` : damagedBattery?.battery_model ?? 'Unknown battery model'} />
 
@@ -494,6 +511,10 @@ export function ApprovalsPage() {
 
                 </div>
 
+                {checkingSupply ? <OperatorLoadingState label="Checking available inventory…" compact />
+                  : supplyCheckFailed ? <p role="alert" className="mt-2 text-xs text-red-600">
+                    {detailError || 'Unable to verify inventory. Close and refresh the page before confirming supply.'}
+                  </p> : <>
                 <label className="block text-xs font-medium text-[var(--admin-text-secondary)]" htmlFor="replacement-item-select">
 
                   {request.type === 'PART' ? 'Spare part to supply' : 'Battery to supply'}
@@ -528,7 +549,7 @@ export function ApprovalsPage() {
 
                 </div>}
 
-                {!canSupply && <p className="mt-2 text-xs text-orange-600">
+                {showStockWarning && <p className="mt-2 text-xs text-orange-600">
 
                   {request.type === 'PART' ? 'No compatible part with sufficient quantity. Add quantity in Spare Parts first.'
 
@@ -536,7 +557,7 @@ export function ApprovalsPage() {
 
                 </p>}
 
-                {!canSupply && <div className="mt-2">
+                {showStockWarning && <div className="mt-2">
 
                   <Link className="text-button text-xs" onClick={closeRequest}
 
@@ -549,6 +570,8 @@ export function ApprovalsPage() {
                   </Link>
 
                 </div>}
+                {!canSupply && hasEligibleItem && <p className="mt-2 text-xs text-[var(--admin-muted)]">Select an eligible item to supply.</p>}
+                </>}
 
               </div>}
 
@@ -578,9 +601,11 @@ export function ApprovalsPage() {
 
             </>}
 
+            {detailError && (status !== 'AWAITING_SUPPLY' || rejectMode) && <p role="alert" className="mt-3 text-sm text-red-600">{detailError}</p>}
             {error && <p role="alert" className="mt-3 rounded-md border border-red-200 px-3 py-2 text-sm text-red-600">{error}</p>}
 
-          </div> : <p className="px-5 py-4 text-sm text-[var(--admin-muted)]">Close this dialog and choose another record.</p>}
+          </div> : detailError ? <p role="alert" className="px-5 py-4 text-sm text-red-600">{detailError}</p>
+            : <OperatorLoadingState label="Loading supply request details…" compact />}
 
         </div>
 
@@ -590,7 +615,7 @@ export function ApprovalsPage() {
 
           {request && status === 'AWAITING_SUPPLY' && !rejectMode && <button type="button"
 
-            className="admin-replacement-dialog__reject-trigger" onClick={() => { setRejectMode(true); setRejectionReason(''); setError(''); }}>
+            className="admin-replacement-dialog__reject-trigger" disabled={!actionable || saving} onClick={() => { setRejectMode(true); setRejectionReason(''); setError(''); }}>
 
             <Ban size={15} aria-hidden="true" /> Reject request
 

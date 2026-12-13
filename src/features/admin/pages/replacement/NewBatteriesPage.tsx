@@ -18,6 +18,9 @@ import { AdminToolbar } from '../../components/AdminToolbar';
 import { adminOperationsApi, apiError, type BatteryApi, type BatteryModelApi } from '../../api/adminOperationsApi';
 import './NewBatteriesQuantityDialog.css';
 
+// UI-only warehouse replenishment reminder, not the Backend Hub stock threshold.
+const LOW_NEW_BATTERY_STOCK = 1;
+
 const field = 'h-11 w-full rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 text-sm text-[var(--admin-text)] outline-none focus:border-[#FF6B00]';
 
 function thisWeekStart(): Date {
@@ -145,7 +148,10 @@ export function NewBatteriesPage() {
 <div className="table-wrap"><OperatorTable className="admin-pinned-actions"><TableHeader><TableRow><TableHead>Battery Model</TableHead><TableHead>Current Quantity</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
         <TableBody>{shown.slice(start, end).map((item) => <TableRow key={item.name}>
           <TableCell><strong>{item.name}</strong></TableCell>
-          <TableCell><strong className={item.quantity === 0 ? 'text-red-600' : undefined}>{item.quantity}</strong>{item.quantity === 0 && <small className="!text-red-600">Out of stock</small>}</TableCell>
+          <TableCell>
+            <strong>{item.quantity}</strong>
+            {item.quantity <= LOW_NEW_BATTERY_STOCK && <small className="!block !text-red-600">{item.quantity === 0 ? 'Out of stock' : 'Low stock'}</small>}
+          </TableCell>
           <TableCell><div className="flex flex-wrap items-center gap-2">
             {/* <ActionButton variant="ghost" onClick={() => setExpandedModel(expandedModel === item.name ? null : item.name)}>
               {expandedModel === item.name ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
