@@ -1,3 +1,5 @@
+import { validBatteryChargeLevel } from '../../utils/adminBatteryCharge';
+import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
 import { useAdminConfirm } from '../../components/AdminConfirmDialog';
 import { isSerialField } from '../../utils/adminAssetFields';
@@ -5,7 +7,7 @@ import { AdminSelect } from '../../components/AdminSelect';
 import { OperatorLoadingState } from '../../../operator/components/OperatorLoadingState';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, BatteryCharging, Pencil } from 'lucide-react';
+import { ArrowLeft, Pencil } from 'lucide-react';
 import { ActionButton } from '../../../../components/ui/ActionButton';
 import { Dialog, DialogTitle } from '../../../../components/ui/Dialog';
 import { AdminDialogContent as DialogContent } from '../../components/AdminDialogContent';
@@ -15,7 +17,7 @@ import { adminOperationsApi, apiError, type DroneOverviewApi, type DroneMaintena
 import type { DetailTab } from '../../components/drone-detail/droneDetailData';
 import '../../components/drone-detail/DroneDetail.css';
 
-const dateText = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB') : '—';
+const dateText = formatAdminDateTime;
 const adminActive = (value: string) => value.toUpperCase() === 'ACTIVE';
 const flying = (value: string) => value.toUpperCase().replace(/[_ ]/g, '') === 'INFLIGHT';
 const maintenanceTone = (value: string): 'red' | 'green' => value.toUpperCase() === 'OVERDUE' ? 'red' : 'green';
@@ -41,8 +43,10 @@ export function DroneDetailPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(false);
-  const [adjustingBattery, setAdjustingBattery] = useState(false);
-  const [batteryDraft, setBatteryDraft] = useState({ pct: 100, reason: '' });
+  // Manual adjustment disabled in Admin; retain the API for other supported workflows.
+  // const [adjustingBattery, setAdjustingBattery] = useState(false);
+  // const [batteryDraft, setBatteryDraft] = useState({ pct: 100, reason: '' });
+  const [installedCharge, setInstalledCharge] = useState<{ snapshot: DroneOverviewApi; level: number | null } | null>(null);
   const [draft, setDraft] = useState({ name: '', payload: 0, speed: 0, hub: '' });
 
   async function refresh() {
@@ -58,6 +62,24 @@ export function DroneDetailPage() {
   }
   useEffect(() => { setDrone(null); void refresh(); }, [droneId]);
   useEffect(() => { setTab(initialTab); }, [droneId, initialTab]);
+  useEffect(() => {
+    setInstalledCharge(null);
+    if (!drone || drone.id !== droneId || !drone.installed_battery_id) return;
+    const snapshot = drone;
+    const batteryId = drone.installed_battery_id;
+    let live = true;
+    void adminOperationsApi.battery(batteryId).then((battery) => {
+      if (!live) return;
+      // The requested Battery must be the installed item. If its association is
+      // explicitly inconsistent, do not display a potentially unrelated charge.
+      const matches = battery.id === batteryId &&
+        (battery.drone_id === undefined || String(battery.drone_id ?? '') === snapshot.id);
+      setInstalledCharge({ snapshot, level: matches ? validBatteryChargeLevel(battery.charge_level_pct) : null });
+    }).catch(() => {
+      if (live) setInstalledCharge({ snapshot, level: null });
+    });
+    return () => { live = false; };
+  }, [drone, droneId]);
   useEffect(() => {
     if (!droneId || tab === 'overview') { setTabLoading(false); setTabResult(null); return; }
     let live = true;
@@ -87,6 +109,7 @@ export function DroneDetailPage() {
     } catch (cause) { setError(apiError(cause)); }
     finally { setSaving(false); }
   }
+  /* Manual battery adjustment disabled in Drone Details.
   async function saveBattery(event: FormEvent) {
     event.preventDefault();
     if (!drone || saving) return;
@@ -98,6 +121,7 @@ export function DroneDetailPage() {
     } catch (cause) { setError(apiError(cause)); }
     finally { setSaving(false); }
   }
+  */
   async function toggleActive() {
     if (!drone || saving) return;
     if (adminActive(drone.admin_state) && flying(drone.status)) { setError('Cannot deactivate a Drone in flight.'); return; }
@@ -111,6 +135,8 @@ export function DroneDetailPage() {
   }
 
   const hubName = drone?.assigned_hub_name ?? drone?.current_hub_name ?? hubs.find((h) => h.id === (drone?.assigned_hub_id ?? drone?.current_hub_id ?? drone?.hub_id))?.name ?? 'Unassigned';
+  // Never reuse a charge from an older drone or installation snapshot.
+  const chargeLevel = drone && drone.id === droneId && installedCharge?.snapshot === drone ? installedCharge.level : null;
   const ms = drone?.maintenance_status;
   const flight = drone?.flight_activity;
   const readonlyFact = (label: string, content: ReactNode) => <div className="dd-readonly-field"><span className="dd-readonly-label">{label}</span><div className="dd-readonly-control">{content}</div></div>;
@@ -142,9 +168,12 @@ export function DroneDetailPage() {
             <DetailRow label="Operational status">{drone.status}</DetailRow>
             <DetailRow label="Activation status"><DetailBadge tone={adminActive(drone.admin_state) ? 'green' : 'gray'}>{drone.admin_state}</DetailBadge></DetailRow>
             <DetailRow label="Current Hub">{drone.current_hub_name ?? hubName}</DetailRow>
+            {/* Manual battery level adjustment is disabled in Drone Details.
             <DetailRow label="Battery level"><span className="inline-flex items-center gap-2">{drone.battery_level_pct == null ? '—' : `${drone.battery_level_pct}%`}
               <button type="button" className="dd-edit-btn" disabled={!drone.installed_battery_id || flying(drone.status)} title={flying(drone.status) ? 'Cannot change battery level while the drone is in flight' : !drone.installed_battery_id ? 'No battery installed' : 'Adjust battery level'} onClick={() => { setBatteryDraft({ pct: drone.battery_level_pct ?? 100, reason: '' }); setError(''); setAdjustingBattery(true); }}><BatteryCharging size={15}/> Adjust</button></span></DetailRow>
-            <DetailRow label="Installed battery">{drone.installed_battery_id ? <Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(drone.installed_battery_id)}`}>{drone.installed_battery_id}</Link> : '—'}</DetailRow>
+            */}
+            <DetailRow label="Installed battery">{drone.installed_battery_id ? <Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(drone.installed_battery_id)}`}>{drone.installed_battery_id}</Link> : 'Not installed'}</DetailRow>
+            {drone.installed_battery_id && <DetailRow label="Charge level (%)">{chargeLevel == null ? '—' : <span className="dd-progress-value">{chargeLevel}%<span className="dd-progress" aria-hidden="true"><span style={{ width: `${chargeLevel}%` }} /></span></span>}</DetailRow>}
           </div></DetailCard><DetailCard title="Maintenance status"><div className="dd-rows">
             <DetailRow label="Schedule status">{ms?.schedule_status ?? '—'}</DetailRow><DetailRow label="Open work orders">{ms?.open_work_orders ?? 0}</DetailRow>
             <DetailRow label="Last maintenance">{dateText(ms?.last_maintenance)}</DetailRow><DetailRow label="Next maintenance">{dateText(ms?.next_maintenance)}</DetailRow>
@@ -176,6 +205,7 @@ export function DroneDetailPage() {
       {error && <p className="px-5 text-xs text-red-500" role="alert">{error}</p>}
       <div className="form-actions border-t border-border p-5"><ActionButton variant="secondary" onClick={() => setEditing(false)}>Cancel</ActionButton><ActionButton type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</ActionButton></div>
     </form></DialogContent>}</Dialog>
+    {/* Manual battery adjustment dialog disabled.
     <Dialog open={adjustingBattery} onOpenChange={(open) => !open && setAdjustingBattery(false)}>{drone && adjustingBattery && <DialogContent><form onSubmit={(event) => void saveBattery(event)}>
       <div className="border-b border-border p-5"><DialogTitle className="text-lg font-semibold">Adjust battery level — {drone.id}</DialogTitle></div>
       <div className="fields p-5">
@@ -186,5 +216,6 @@ export function DroneDetailPage() {
       {error && <p className="px-5 text-xs text-red-500" role="alert">{error}</p>}
       <div className="form-actions border-t border-border p-5"><ActionButton variant="secondary" onClick={() => setAdjustingBattery(false)}>Cancel</ActionButton><ActionButton type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save battery level'}</ActionButton></div>
     </form></DialogContent>}</Dialog>
+    */}
   </AdminPageShell>;
 }
