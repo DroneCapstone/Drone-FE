@@ -1,3 +1,4 @@
+import { useTestAssignments } from '../../utils/adminWorkOrderAssignment';
 import { validBatteryChargeLevel } from '../../utils/adminBatteryCharge';
 import { formatAdminDateTime } from '../../utils/adminDateTime';
 import { OperatorTable, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../operator/components/OperatorTable";
@@ -94,6 +95,8 @@ export function DroneDetailPage() {
   // const [batteryDraft, setBatteryDraft] = useState({ pct: 100, reason: '' });
   const [installedCharge, setInstalledCharge] = useState<{ snapshot: DroneOverviewApi; level: number | null } | null>(null);
   const [draft, setDraft] = useState({ name: '', hub: '' });
+  const directBatteryId = drone?.installed_battery_id?.trim() ?? '';
+  const test = useTestAssignments('drone', droneId, Boolean(drone && drone.id === droneId && !directBatteryId && tab === 'overview'), drone);
 
   async function refresh() {
     if (!droneId) return;
@@ -265,7 +268,14 @@ export function DroneDetailPage() {
             <DetailRow label="Battery level"><span className="inline-flex items-center gap-2">{drone.battery_level_pct == null ? '—' : `${drone.battery_level_pct}%`}
               <button type="button" className="dd-edit-btn" disabled={!drone.installed_battery_id || flying(drone.status)} title={flying(drone.status) ? 'Cannot change battery level while the drone is in flight' : !drone.installed_battery_id ? 'No battery installed' : 'Adjust battery level'} onClick={() => { setBatteryDraft({ pct: drone.battery_level_pct ?? 100, reason: '' }); setError(''); setAdjustingBattery(true); }}><BatteryCharging size={15}/> Adjust</button></span></DetailRow>
             */}
-              <DetailRow label="Installed battery">{drone.installed_battery_id ? <Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(drone.installed_battery_id)}`}>{drone.installed_battery_id}</Link> : 'Not installed'}</DetailRow>
+              {directBatteryId ? <DetailRow label="Assigned battery"><Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(directBatteryId)}`}>{directBatteryId}</Link></DetailRow> : (test.loading || test.partial || test.assignments.length > 0) && <DetailRow label="Assigned battery"><div>
+                {test.loading && <span className="text-xs text-muted-foreground">Checking work orders…</span>}
+                {test.assignments.map(assignment => <div key={assignment.workOrderId}>
+                  <Link className="dd-inline-link" to={`/admin/network/batteries/${encodeURIComponent(assignment.batteryId)}`}>{assignment.batteryId}</Link>
+                  <div className="text-xs font-normal text-muted-foreground">Test · <Link className="dd-inline-link" to={`/admin/operations/maintenance/${encodeURIComponent(assignment.workOrderId)}`}>WO #{assignment.workOrderId}</Link></div>
+                </div>)}
+                {test.partial && <div className="text-xs font-normal text-muted-foreground">Work order lookup incomplete</div>}
+              </div></DetailRow>}
               {drone.installed_battery_id && <DetailRow label="Charge level (%)">{chargeLevel == null ? '—' : <span className="dd-progress-value">{chargeLevel}%<span className="dd-progress" aria-hidden="true"><span style={{ width: `${chargeLevel}%` }} /></span></span>}</DetailRow>}
             </div></DetailCard>
               <DetailCard title="Maintenance" action={<Link className="dd-action-link" to={`/admin/operations/maintenance?drone=${encodeURIComponent(drone.id)}`} state={{ back: `/admin/network/drones/${encodeURIComponent(drone.id)}` }}>View work orders</Link>}>

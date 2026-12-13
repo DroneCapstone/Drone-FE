@@ -1,3 +1,4 @@
+import { useTestAssignments } from '../../utils/adminWorkOrderAssignment';
 import { batteryOperationalStatus, batteryLifecycleStatus } from '../../utils/adminBatteryStatus';
 import { validBatteryChargeLevel } from '../../utils/adminBatteryCharge';
 import { formatAdminDateTime } from '../../utils/adminDateTime';
@@ -32,6 +33,8 @@ export function BatteryDetailPage() {
   const hub = hubs.find((item) => item.id === battery?.current_hub_id);
   const operational = battery ? batteryOperationalStatus(battery) : '—';
   const lifecycle = battery ? batteryLifecycleStatus(battery) : '—';
+  const directDroneId = String(battery?.drone_id ?? '').trim();
+  const test = useTestAssignments('battery', batteryId, Boolean(battery && battery.id === batteryId && !directDroneId && operational === 'In Use' && lifecycle !== 'Inactive'), battery);
   return <AdminPageShell title={battery?.id ?? batteryId ?? 'Battery'} description={`${battery?.battery_model ?? 'Battery'} · ${hub?.name ?? 'Unassigned'}`} hideSectionTabs>
     <div className="admin-battery-detail">
       <div className="abd-back"><Link to="/admin/network/batteries"><ArrowLeft size={16}/>Back to Batteries</Link></div>
@@ -48,7 +51,14 @@ export function BatteryDetailPage() {
         <section className="abd-card"><h2>Status &amp; assignment</h2><dl className="abd-data">
           <div><dt>Operational status</dt><dd><StatusBadge tone={operational === 'Ready' ? 'success' : operational === '—' ? 'neutral' : 'warning'}>{operational}</StatusBadge></dd></div>
           <div><dt>Lifecycle status</dt><dd><StatusBadge tone={lifecycle.toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>{lifecycle}</StatusBadge></dd></div>
-          <div><dt>Installed on Drone</dt><dd>{battery.drone_id != null ? <Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(String(battery.drone_id))}`}>{String(battery.drone_id)}<ExternalLink size={12}/></Link> : 'Not installed'}</dd></div>
+          {directDroneId ? <div><dt>Assigned drone</dt><dd><Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(directDroneId)}`}>{directDroneId}<ExternalLink size={12}/></Link></dd></div> : (test.loading || test.partial || test.assignments.length > 0) && <div><dt>Assigned drone</dt><dd>
+            {test.loading && <span className="text-xs text-muted-foreground">Checking work orders…</span>}
+            {test.assignments.map(assignment => <div key={assignment.workOrderId}>
+              <Link className="abd-link" to={`/admin/network/drones/${encodeURIComponent(assignment.droneId)}`}>{assignment.droneId}<ExternalLink size={12}/></Link>
+              <div className="text-xs font-normal text-muted-foreground">Test · <Link className="abd-link" to={`/admin/operations/maintenance/${encodeURIComponent(assignment.workOrderId)}`}>WO #{assignment.workOrderId}</Link></div>
+            </div>)}
+            {test.partial && <div className="text-xs font-normal text-muted-foreground">Work order lookup incomplete</div>}
+          </dd></div>}
           <div><dt>Charge level (%)</dt><dd>{chargeLevel == null ? '—' : `${chargeLevel}%`}</dd></div>
           <div><dt>Days until expiry</dt><dd>{typeof battery.days_until_expiry === 'number' && Number.isFinite(battery.days_until_expiry) ? `${battery.days_until_expiry} days` : '—'}</dd></div>
           <div><dt>Last charged</dt><dd>{formatAdminDateTime(battery.last_charged_at)}</dd></div>
