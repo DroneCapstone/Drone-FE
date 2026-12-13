@@ -37,7 +37,7 @@ function getRange(from: string, to: string): DateRange | undefined {
   return { from: start, to: end };
 }
 
-function rangeLabel(range: DateRange | undefined, placeholder = 'Select date range') {
+function rangeLabel(range: DateRange | undefined, placeholder = 'Select departure date range') {
   if (!range?.from && !range?.to) return placeholder;
   if (!range.from) return `Until ${formatDate(range.to!)}`;
   if (!range.to) return `From ${formatDate(range.from)}`;
