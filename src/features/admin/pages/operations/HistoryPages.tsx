@@ -366,7 +366,7 @@ export function AdminWorkOrderDetailPage() {
             <OperatorPanel title="Inspection"><Checklist value={inspection} />{!inspection && <p className="ah-muted">No inspection checklist recorded.</p>}</OperatorPanel>
             <OperatorPanel title="Diagnosis & Corrective Action"><div className="ah-detail-grid">{[['Reported issue', w.issue], ['Diagnosis', text(r, 'diagnosis')], ['Corrective action', text(r, 'action_taken', 'corrective_action')], ['Resulting drone status', text(r, 'resulting_drone_status', 'resulting_status', 'drone_status_after')]].map(([label, value]) => <div key={label}><h3>{label}</h3><p className="ah-text">{adminDisplayText(value)}</p></div>)}</div></OperatorPanel>
             <OperatorPanel title="Replacement Parts">
-                {replacementParts.source === 'corrective-action' && <p className="ah-muted">Reported in corrective action. Linked inventory records are not available in this response.</p>}
+                {/* {replacementParts.source === 'corrective-action' && <p className="ah-muted">Reported in corrective action.</p>} */}
                 {replacementParts.items.length ? replacementParts.items.map((part, i) => <div className="ah-event" key={i}><span className="ah-muted">Part</span><strong>{part.name}</strong><span>Quantity: {part.quantity}</span></div>) : <p className="ah-empty">{recordedEvidence.loading ? 'Loading replacement part records…' : 'No replacement part details available.'}</p>}
             </OperatorPanel>
         </>}

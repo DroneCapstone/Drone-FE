@@ -1,0 +1,35 @@
+/* Admin Radix content only. The shared Dialog has horizontal translate utilities,
+   and individual Admin dialogs may have their own positioning. Use exactly one
+   translation, independently of stylesheet load order and sidebar state. */
+.admin-dialog-typography.admin-dialog-centered {
+  position: fixed !important;
+  inset: 50% auto auto 50% !important;
+  margin: 0 !important;
+  transform: translate(-50%, -50%) !important;
+  translate: none !important;
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Plain forms use one scrolling surface. Preserve the dedicated flex layouts
+   (and their existing fixed headers/footers and scrollable bodies). */
+.admin-dialog-centered:not(.admin-inventory-dialog, .new-batteries-quantity-dialog,
+  .admin-replacement-dialog, .admin-payment-dialog, .dd-dialog, .admin-ud-modal) {
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Preserve the existing size caps on the two dedicated scrolling forms while
+   enforcing viewport clearance on short screens. */
+.admin-dialog-centered.dd-dialog {
+  max-height: min(84vh, calc(100vh - 32px));
+  max-height: min(84vh, calc(100dvh - 32px));
+}
+.admin-dialog-centered.admin-ud-modal {
+  max-height: min(85vh, 700px, calc(100vh - 32px));
+  max-height: min(85vh, 700px, calc(100dvh - 32px));
+}
