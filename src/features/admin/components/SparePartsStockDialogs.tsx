@@ -21,7 +21,8 @@ export function SparePartActionDialog({ part, action, defaultHub, hubs, stocks, 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const activeHubs = hubs.filter(h => h.status?.toUpperCase() === 'ACTIVE');
-  useEffect(() => { if (!part || !action) return;
+  useEffect(() => {
+    if (!part || !action) return;
     const initialHub = defaultHub && defaultHub !== 'all' ? defaultHub : String(activeHubs[0]?.id ?? '');
     setHub(initialHub); setDestination(''); setQuantity(action === 'THRESHOLD' ? (stocks.find(s => s.hub_id === Number(initialHub) && s.part_category_id === part.id)?.min_stock_threshold ?? 0) : 1);
     setNote(''); setError('');
@@ -34,7 +35,7 @@ export function SparePartActionDialog({ part, action, defaultHub, hubs, stocks, 
   const valid = !!part && !!action && activeHubs.some(h => String(h.id) === hub) && isInt(quantity)
     && (action === 'THRESHOLD' ? quantity >= 0
       : action === 'ADJUST' ? quantity !== 0 && affected >= 0
-      : quantity > 0 && quantity <= available)
+        : quantity > 0 && quantity <= available)
     && (action !== 'TRANSFER' || (destination !== hub && activeHubs.some(h => String(h.id) === destination)));
   const label = { TRANSFER: 'Transfer', ADJUST: 'Adjust Stock', DISCARD: 'Discard', THRESHOLD: 'Set Threshold' }[action ?? 'TRANSFER'];
   async function submit(event: FormEvent) {
@@ -55,10 +56,10 @@ export function SparePartActionDialog({ part, action, defaultHub, hubs, stocks, 
       <div className="admin-inventory-dialog__body fields two p-5">
         <label><span>{action === 'TRANSFER' ? 'From Hub' : 'Hub'} *</span><AdminSelect value={hub} required onChange={e => { setHub(e.target.value); setDestination(''); }}><option value="">Select Hub</option>{activeHubs.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</AdminSelect></label>
         {action === 'TRANSFER' && <label><span>To Hub *</span><AdminSelect value={destination} required onChange={e => setDestination(e.target.value)}><option value="">Select destination</option>{activeHubs.filter(h => String(h.id) !== hub).map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</AdminSelect></label>}
-        <label><span>{action === 'THRESHOLD' ? 'Minimum stock threshold' : action === 'ADJUST' ? 'Quantity change (+ / −)' : 'Quantity'} *</span><input type="number" step={1} min={action === 'ADJUST' ? undefined : action === 'THRESHOLD' ? 0 : 1} required value={quantity} onChange={e => setQuantity(Number(e.target.value))}/></label>
-        {action !== 'THRESHOLD' && <label><span>Note (optional)</span><input value={note} onChange={e => setNote(e.target.value)}/></label>}
-        <p className="text-xs text-muted-foreground">Current Hub stock: <strong>{available}</strong> · Low-stock threshold: {source?.min_stock_threshold ?? 0}.</p>
-        <p className="text-xs text-muted-foreground">{action === 'TRANSFER' ? `Source Hub after transfer: ${valid ? affected : '—'}` : action === 'ADJUST' || action === 'DISCARD' ? `Stock after operation: ${valid ? affected : '—'}` : `Warn when inventory is ≤ ${quantity}.`}</p>
+        <label><span>{action === 'THRESHOLD' ? 'Minimum stock threshold' : action === 'ADJUST' ? 'Quantity change (+ / −)' : 'Quantity'} *</span><input type="number" step={1} min={action === 'ADJUST' ? undefined : action === 'THRESHOLD' ? 0 : 1} required value={quantity} onChange={e => setQuantity(Number(e.target.value))} /></label>
+        {action !== 'THRESHOLD' && <label><span>Note (optional)</span><input value={note} onChange={e => setNote(e.target.value)} /></label>}
+        <p className="text-xs text-muted-foreground">Current Hub stock: <strong>{available}</strong> · Low-stock threshold: {source?.min_stock_threshold ?? 0}</p>
+        {/* <p className="text-xs text-muted-foreground">{action === 'TRANSFER' ? `Source Hub after transfer: ${valid ? affected : '—'}` : action === 'ADJUST' || action === 'DISCARD' ? `Stock after operation: ${valid ? affected : '—'}` : `Warn when inventory is ≤ ${quantity}.`}</p> */}
       </div>
       {error && <p role="alert" className="px-5 text-xs text-red-500">{error}</p>}
       <div className="admin-inventory-dialog__footer form-actions border-t border-border p-5"><ActionButton variant="secondary" disabled={saving} onClick={onClose}>Cancel</ActionButton><ActionButton type="submit" disabled={!valid || saving}>{saving ? 'Saving…' : `Confirm ${label}`}</ActionButton></div>
@@ -75,7 +76,8 @@ export function SparePartsBulkReceiveDialog({ open, hubs, parts, defaultHub, onC
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const activeHubs = hubs.filter(h => h.status?.toUpperCase() === 'ACTIVE');
-  useEffect(() => { if (!open) return; setHub(defaultHub !== 'all' ? defaultHub : String(activeHubs[0]?.id ?? '')); setRows([blank(), blank()]); setError('');
+  useEffect(() => {
+    if (!open) return; setHub(defaultHub !== 'all' ? defaultHub : String(activeHubs[0]?.id ?? '')); setRows([blank(), blank()]); setError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const validRows = useMemo(() => rows.length > 0 && rows.every(r => parts.some(p => p.id === Number(r.partId) && p.is_active !== false) && isInt(r.quantity) && r.quantity > 0) && new Set(rows.map(r => r.partId)).size === rows.length, [rows, parts]);
@@ -97,7 +99,7 @@ export function SparePartsBulkReceiveDialog({ open, hubs, parts, defaultHub, onC
         <label className="block text-sm"><span>Receiving Hub *</span><AdminSelect className="mt-1 w-full" value={hub} required onChange={e => setHub(e.target.value)}><option value="">Select Hub</option>{activeHubs.map(h => <option value={h.id} key={h.id}>{h.name}</option>)}</AdminSelect></label>
         {rows.map((row, i) => <div className="grid grid-cols-1 gap-2 rounded-md border border-border p-2 sm:grid-cols-2" key={i}>
           <label><span className="text-xs">Spare part *</span><AdminSelect className="w-full" required value={row.partId} onChange={e => edit(i, { partId: e.target.value })}><option value="">Select part</option>{parts.filter(p => p.is_active !== false).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</AdminSelect></label>
-          <label><span className="text-xs">Quantity *</span><input className="w-full" type="number" min={1} step={1} required value={row.quantity} onChange={e => edit(i, { quantity: Number(e.target.value) })}/></label>
+          <label><span className="text-xs">Quantity *</span><input className="w-full" type="number" min={1} step={1} required value={row.quantity} onChange={e => edit(i, { quantity: Number(e.target.value) })} /></label>
           <button type="button" className="text-button text-xs sm:col-span-2" disabled={rows.length === 1} onClick={() => setRows(old => old.filter((_, index) => i !== index))}>Remove item</button>
         </div>)}
         <button type="button" className="text-button" disabled={rows.length >= 20} onClick={() => setRows(old => [...old, blank()])}>+ Add another part</button>
