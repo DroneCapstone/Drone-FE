@@ -1,7 +1,5 @@
-/* Shared modal layout: the Dialog primitive already adds -translate-x/y-1/2.
-   Set native translate once, reset inherited transform to prevent double shifting. */
+/* Shared inventory modal layout; position is owned by AdminDialogContent.css. */
 .admin-dialog-typography.admin-inventory-dialog {
-  position: fixed; left: 50%; top: 50%; transform: none; translate: -50% -50%;
   width: min(620px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px); min-height: 0;
   display: flex; flex-direction: column; overflow: hidden;

@@ -422,7 +422,7 @@ export function TransactionsPage() {
         </OperatorPanel>
       </>}
     <Dialog open={!!detail} onOpenChange={open => { if (!open) setDetail(null); }}>
-      {detail && <DialogContent className="admin-payment-dialog top-1/2 flex -translate-y-1/2 flex-col overflow-hidden">
+      {detail && <DialogContent className="admin-payment-dialog flex flex-col overflow-hidden">
         <div className="admin-payment-dialog__header"><DialogTitle className="text-lg font-semibold">Transaction Details</DialogTitle></div>
         <div className="admin-payment-dialog__body" tabIndex={0} role="region" aria-label="Transaction details content">
           <div className="px-5 py-4">
@@ -446,7 +446,7 @@ export function TransactionsPage() {
       </DialogContent>}
     </Dialog>
     <Dialog open={!!refundView} onOpenChange={open => { if (!open) setRefundView(null); }}>
-      {refundView && viewData && <DialogContent className="admin-payment-dialog top-1/2 flex -translate-y-1/2 flex-col overflow-hidden">
+      {refundView && viewData && <DialogContent className="admin-payment-dialog flex flex-col overflow-hidden">
         <div className="admin-payment-dialog__header"><DialogTitle className="text-lg font-semibold">Refund Details</DialogTitle>{viewStatus !== '—' && <StatusBadge tone={viewStatus === 'COMPLETED' ? 'success' : viewStatus === 'FAILED' ? 'danger' : 'warning'}>{viewStatus}</StatusBadge>}</div>
         <div className="admin-payment-dialog__body" tabIndex={0} role="region" aria-label="Refund Details content">
           <div className="px-5 py-4">
@@ -481,7 +481,7 @@ export function TransactionsPage() {
       </DialogContent>}
     </Dialog>
     <Dialog open={!!selected} onOpenChange={open => { if (!open) closeRefund(); }}>
-      {selected && <DialogContent className="admin-payment-dialog top-1/2 flex -translate-y-1/2 flex-col overflow-hidden">
+      {selected && <DialogContent className="admin-payment-dialog flex flex-col overflow-hidden">
         <div className="admin-payment-dialog__header"><DialogTitle className="text-lg font-semibold">Refund Order</DialogTitle>{recorded && <StatusBadge tone="warning">Recorded</StatusBadge>}</div>
         <div className="admin-payment-dialog__body" tabIndex={0} role="region" aria-label="Refund Order content">
           <div className="px-5 py-4">
