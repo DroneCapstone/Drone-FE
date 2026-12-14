@@ -1,6 +1,5 @@
 /* Mirrors the Spare Parts Add Quantity popup without editing shared Admin UI. */
 .admin-dialog-typography.new-batteries-quantity-dialog {
-  top: 50%; left: 50%; transform: translate(-50%, -50%); translate: none;
   width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
   display: flex; flex-direction: column; padding: 0;
   border: 1px solid var(--admin-border, #d4d4d8);

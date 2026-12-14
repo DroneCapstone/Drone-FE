@@ -384,7 +384,7 @@ export function ApprovalsPage() {
 
       <DialogContent aria-describedby={undefined}
 
-        className="admin-replacement-dialog top-1/2 flex max-h-[calc(100dvh-32px)] w-[min(640px,calc(100%-30px))] -translate-y-1/2 flex-col overflow-hidden"
+        className="admin-replacement-dialog flex flex-col overflow-hidden"
 
         style={{ fontFamily: adminDialogFont }}>
 

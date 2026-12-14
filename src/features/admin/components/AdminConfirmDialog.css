@@ -4,8 +4,8 @@
   background: rgba(0, 0, 0, .60); backdrop-filter: blur(5px);
 }
 .admin-dialog-typography.admin-confirm-dialog {
-  position: fixed; z-index: 241; left: 50%; top: 50%;
-  transform: translate(-50%, -50%);
+  position: fixed; z-index: 241; inset: 0; margin: auto; height: fit-content;
+  transform: none; translate: none; box-sizing: border-box;
   width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
