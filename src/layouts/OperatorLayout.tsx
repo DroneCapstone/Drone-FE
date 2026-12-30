@@ -2,6 +2,7 @@ import { useEffect, useState, Suspense } from "react";
 import { Loading } from "../components/common/Loading";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Outlet, useLocation } from "react-router-dom";
+import { ProjectNotice } from "../components/common/ProjectNotice/ProjectNotice";
 import { OperatorHeader } from "../components/common/Header/OperatorHeader";
 import { OperatorSidebar } from "../components/common/Sidebar/OperatorSidebar";
 import { useOperatorTheme } from "../hooks/useOperatorTheme";
@@ -52,6 +53,7 @@ export function OperatorLayout() {
             onOpenMobile={() => setMobileOpen(true)}
           />
           <main className="page-content min-w-0 overflow-x-hidden">
+            <ProjectNotice />
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={pathname}

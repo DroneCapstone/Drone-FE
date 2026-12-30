@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Loading } from "../components/common/Loading";
 import { Outlet } from "react-router-dom";
 
+import { ProjectNotice } from "../components/common/ProjectNotice/ProjectNotice";
 import { CustomerHeader } from "../features/customer/components/CustomerHeader";
 import { CustomerAnimatedBackground } from "../features/customer/components/CustomerAnimatedBackground";
 
@@ -14,6 +15,7 @@ export function CustomerLayout() {
         <CustomerHeader />
 
         <main className="relative z-10 pt-[72px]">
+          <ProjectNotice />
           <Suspense fallback={<Loading label="Loading…" />}>
             <Outlet />
           </Suspense>

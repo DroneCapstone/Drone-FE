@@ -5,6 +5,7 @@ import {
   Outlet,
 } from "react-router-dom";
 
+import { ProjectNotice } from "../components/common/ProjectNotice/ProjectNotice";
 import { TechnicianHeader } from "../features/technician/components/TechnicianHeader";
 import { TechnicianSidebar } from "../features/technician/components/TechnicianSidebar";
 
@@ -107,6 +108,7 @@ export function TechnicianLayout() {
         />
 
         <main className="min-h-[calc(100vh-68px)]">
+          <ProjectNotice />
           <Suspense fallback={<Loading label="Loading…" />}>
             <Outlet />
           </Suspense>
