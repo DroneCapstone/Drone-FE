@@ -44,7 +44,7 @@ export function HeroSection() {
   const currentSlide = slides[activeSlide];
 
   return (
-    <section className="relative min-h-[100svh] overflow-hidden bg-[#050505] pt-[68px] lg:min-h-screen lg:pt-[76px]">
+    <section className="relative min-h-[100svh] overflow-hidden bg-[#050505] lg:min-h-screen">
       <div className="absolute inset-0">
         <AnimatePresence mode="sync">
           <motion.div
@@ -86,7 +86,7 @@ export function HeroSection() {
         <div className="absolute inset-0 bg-black/10" />
       </div>
 
-      <div className="relative z-20 mx-auto flex min-h-[calc(100svh-68px)] max-w-[1600px] items-center px-5 pb-[118px] pt-[88px] sm:px-6 sm:pb-24 sm:pt-[96px] lg:min-h-[calc(100vh-76px)] lg:items-center lg:px-12 lg:pb-0 lg:pt-0">
+      <div className="relative z-20 mx-auto flex min-h-[100svh] max-w-[1600px] items-center px-5 pb-[118px] pt-[88px] sm:px-6 sm:pb-24 sm:pt-[96px] lg:min-h-screen lg:items-center lg:px-12 lg:pb-0 lg:pt-0">
         <div className="w-full max-w-[790px] lg:-translate-y-4">
           <motion.p
             initial={{ opacity: 0, y: 14 }}
