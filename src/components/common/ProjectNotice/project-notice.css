@@ -7,10 +7,10 @@
   width: 100%;
   min-height: 46px;
   padding: 10px 16px;
-  border: 1px solid rgba(96, 165, 250, 0.24);
+  border: 1px solid #ffb366;
   border-radius: 10px;
-  background: rgba(219, 234, 254, 0.96);
-  color: #1e3a5f;
+  background-color: #fff4e8;
+  color: #9a4b00;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.045);
   font-size: 13px;
   line-height: 1.5;
@@ -18,7 +18,7 @@
 
 .project-notice__icon {
   flex: 0 0 auto;
-  color: #2563a8;
+  color: #f97316;
 }
 
 .project-notice p {
@@ -36,14 +36,14 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: #315477;
+  color: #9a4b00;
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
 }
 
 .project-notice__close:hover {
-  background: rgba(37, 99, 168, 0.11);
-  color: #163653;
+  background-color: #ffe2c2;
+  color: #9a4b00;
 }
 
 .project-notice__close:focus-visible {
