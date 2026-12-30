@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, Suspense } from "react";
 import { Loading } from "../components/common/Loading";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Outlet, useLocation } from "react-router-dom";
+import { ProjectNotice } from "../components/common/ProjectNotice/ProjectNotice";
 import { AdminConfirmProvider } from "../features/admin/components/AdminConfirmDialog";
 import { AdminHeader } from "../features/admin/components/AdminHeader";
 import { AdminSidebar } from "../features/admin/components/AdminSidebar";
@@ -44,6 +45,7 @@ export function AdminLayout() {
             onCloseSearch={closeSearch}
           />
           <main className="page-content admin-typography min-w-0 overflow-x-hidden">
+            <ProjectNotice />
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={pathname}
